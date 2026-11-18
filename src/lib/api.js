@@ -1,5 +1,17 @@
 const SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL;
 const API_TOKEN = import.meta.env.VITE_API_TOKEN;
+const SESSION_KEY = "expense_session_v3";
+
+export function getSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch { return null; }
+}
+function saveSession(data) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ session: data.session, email: data.email }));
+}
+export function logout() {
+  try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+}
+const sessionToken = () => getSession()?.session || "";
 
 function ensureConfig() {
   if (!SCRIPT_URL || SCRIPT_URL.includes("REPLACE_WITH")) {
@@ -34,7 +46,11 @@ function jsonp(params) {
     window[callbackName] = (data) => {
       cleanup();
       if (data?.ok) resolve(data);
-      else reject(new Error(data?.error || "Không thể đọc dữ liệu từ Google Sheets."));
+      else {
+        const err = new Error(data?.error || "Không thể đọc dữ liệu từ Google Sheets.");
+        err.code = data?.code;
+        reject(err);
+      }
     };
     script.onerror = () => {
       cleanup();
@@ -61,7 +77,7 @@ async function post(payload) {
     mode: "no-cors",
     redirect: "follow",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ ...payload, token: API_TOKEN })
+    body: JSON.stringify({ ...payload, token: API_TOKEN, session: sessionToken() })
   });
   // Allow Apps Script to finish the spreadsheet write before the next JSONP read.
   await new Promise(resolve => setTimeout(resolve, 900));
@@ -70,7 +86,7 @@ async function post(payload) {
 
 export async function getTransactions() {
   ensureConfig();
-  const result = await jsonp({ action: "list", token: API_TOKEN });
+  const result = await jsonp({ action: "list", token: API_TOKEN, session: sessionToken() });
   return result.transactions || [];
 }
 
@@ -89,4 +105,18 @@ export async function deleteTransaction(id) {
 export async function getHealth() {
   ensureConfig();
   return jsonp({ action: "health", token: API_TOKEN });
+}
+
+export async function login(email, password) {
+  ensureConfig();
+  const data = await jsonp({ action: "login", token: API_TOKEN, email, password });
+  saveSession(data);
+  return data;
+}
+
+export async function register(email, password) {
+  ensureConfig();
+  const data = await jsonp({ action: "register", token: API_TOKEN, email, password });
+  saveSession(data);
+  return data;
 }

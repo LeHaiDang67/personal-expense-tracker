@@ -13,17 +13,29 @@
  */
 
 const SPREADSHEET_ID = "1Paf56UERH3cz-xW-dSl4sAWVFSD5LXAo5pg5BFw5rWw";
-const API_TOKEN = "x9#mP2$xL8!vQ4%wN7&zB3*jH5(cF1^t";
+const API_TOKEN = "ExpenseTracker26AbCdEf1234567890XyZ";
 const TRANSACTIONS_SHEET = "Transactions";
 const CATEGORIES_SHEET = "Categories";
+const USERS_SHEET = "Users";
+const SESSION_DAYS = 365;
+const HASH_ROUNDS = 1000;
 
 function setupSheets() {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   let tx = ss.getSheetByName(TRANSACTIONS_SHEET);
   if (!tx) tx = ss.insertSheet(TRANSACTIONS_SHEET);
   if (tx.getLastRow() === 0) {
-    tx.appendRow(["id", "date", "type", "amount", "category", "note", "createdAt", "updatedAt"]);
+    tx.appendRow(["id", "date", "type", "amount", "category", "note", "createdAt", "updatedAt", "userId"]);
     tx.setFrozenRows(1);
+  } else if (tx.getRange(1, 9).getValue() !== "userId") {
+    tx.getRange(1, 9).setValue("userId");
+  }
+
+  let users = ss.getSheetByName(USERS_SHEET);
+  if (!users) users = ss.insertSheet(USERS_SHEET);
+  if (users.getLastRow() === 0) {
+    users.appendRow(["id", "email", "salt", "passwordHash", "createdAt"]);
+    users.setFrozenRows(1);
   }
 
   let categories = ss.getSheetByName(CATEGORIES_SHEET);
@@ -42,25 +54,73 @@ function setupSheets() {
   return "Sheets are ready.";
 }
 
+
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const callback = params.callback;
+
   try {
     authorize_(params.token);
+
     const action = params.action || "list";
     let result;
-    if (action === "health") {
-      result = { ok: true, message: "API is running", spreadsheet: SPREADSHEET_ID };
-    } else if (action === "list") {
-      result = { ok: true, transactions: listTransactions_() };
-    } else {
-      throw new Error("Unsupported GET action.");
+
+    switch (action) {
+      case "health":
+        result = {
+          ok: true,
+          message: "API is running",
+          spreadsheet: SPREADSHEET_ID
+        };
+        break;
+
+      case "register":
+        result = register_(params.email, params.password);
+        break;
+
+      case "login":
+        result = login_(params.email, params.password);
+        break;
+
+      case "list":
+        result = {
+          ok: true,
+          transactions: listTransactions_(
+            userFromSession_(params.session)
+          )
+        };
+        break;
+
+      case "categories":
+      case "getCategories":
+        result = {
+          ok: true,
+          categories: listCategories_()
+        };
+        break;
+
+      case "validateSession":
+        result = {
+          ok: true,
+          userId: userFromSession_(params.session)
+        };
+        break;
+
+      default:
+        throw new Error("Unsupported GET action: " + action);
     }
+
     return output_(result, callback);
+
   } catch (err) {
-    return output_({ ok: false, error: String(err.message || err) }, callback);
+    return output_({
+      ok: false,
+      error: String(err.message || err),
+      code: err.code || ""
+    }, callback);
   }
 }
+
 
 function doPost(e) {
   try {
@@ -69,10 +129,11 @@ function doPost(e) {
     const payload = JSON.parse(raw);
     authorize_(payload.token);
     const action = payload.action;
+    const userId = userFromSession_(payload.session);
     let result;
-    if (action === "create") result = createTransaction_(payload.transaction);
-    else if (action === "update") result = updateTransaction_(payload.transaction);
-    else if (action === "delete") result = deleteTransaction_(payload.id);
+    if (action === "create") result = createTransaction_(payload.transaction, userId);
+    else if (action === "update") result = updateTransaction_(payload.transaction, userId);
+    else if (action === "delete") result = deleteTransaction_(payload.id, userId);
     else throw new Error("Unsupported POST action.");
     return ContentService.createTextOutput(JSON.stringify({ ok: true, result: result }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -89,6 +150,92 @@ function authorize_(token) {
   if (token !== API_TOKEN) throw new Error("Unauthorized: invalid API token.");
 }
 
+// ---------- Auth (email + password) ----------
+
+function authError_(msg) {
+  const err = new Error(msg);
+  err.code = "UNAUTH";
+  return err;
+}
+
+function usersSheet_() {
+  const sheet = SpreadsheetApp.openById(SPREADSHEET_ID).getSheetByName(USERS_SHEET);
+  if (!sheet) throw new Error("Users sheet not found. Run setupSheets() first.");
+  return sheet;
+}
+
+function toHex_(bytes) {
+  return bytes.map(b => ("0" + (b & 0xff).toString(16)).slice(-2)).join("");
+}
+
+function hashPassword_(password, salt) {
+  let h = salt + ":" + password;
+  for (let i = 0; i < HASH_ROUNDS; i++) {
+    h = toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + salt, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+
+function sign_(text) {
+  return toHex_(Utilities.computeHmacSha256Signature(text, API_TOKEN));
+}
+
+function makeSession_(userId, email) {
+  const exp = Date.now() + SESSION_DAYS * 24 * 3600 * 1000;
+  const body = userId + "." + exp;
+  return { ok: true, session: body + "." + sign_(body), email: email };
+}
+
+function userFromSession_(session) {
+  const parts = String(session || "").split(".");
+  if (parts.length !== 3) throw authError_("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
+  const body = parts[0] + "." + parts[1];
+  if (sign_(body) !== parts[2]) throw authError_("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
+  if (Number(parts[1]) < Date.now()) throw authError_("Phiên đăng nhập đã hết hạn.");
+  return parts[0];
+}
+
+function cleanEmail_(email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 120) throw new Error("Email không hợp lệ.");
+  return e;
+}
+
+function register_(email, password) {
+  const e = cleanEmail_(email);
+  const pw = String(password || "");
+  if (pw.length < 6 || pw.length > 100) throw new Error("Mật khẩu phải từ 6 ký tự.");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = usersSheet_();
+    const values = sheet.getDataRange().getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][1]).toLowerCase() === e) throw new Error("Email này đã được đăng ký.");
+    }
+    const id = Utilities.getUuid();
+    const salt = Utilities.getUuid();
+    sheet.appendRow([id, e, salt, hashPassword_(pw, salt), new Date().toISOString()]);
+    return makeSession_(id, e);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function login_(email, password) {
+  const e = cleanEmail_(email);
+  const values = usersSheet_().getDataRange().getValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][1]).toLowerCase() === e) {
+      if (hashPassword_(String(password || ""), String(values[i][2])) === String(values[i][3])) {
+        return makeSession_(String(values[i][0]), e);
+      }
+      break;
+    }
+  }
+  throw new Error("Email hoặc mật khẩu không đúng.");
+}
+
 function sheet_() {
   if (!SPREADSHEET_ID || SPREADSHEET_ID.indexOf("PASTE_") === 0) {
     throw new Error("SPREADSHEET_ID has not been configured.");
@@ -98,11 +245,11 @@ function sheet_() {
   return sheet;
 }
 
-function listTransactions_() {
+function listTransactions_(userId) {
   const sheet = sheet_();
   const values = sheet.getDataRange().getValues();
   if (values.length <= 1) return [];
-  return values.slice(1).filter(row => row[0] !== "").map(row => ({
+  return values.slice(1).filter(row => row[0] !== "" && String(row[8] || "") === userId).map(row => ({
     id: String(row[0]),
     date: normalizeDate_(row[1]),
     type: String(row[2]),
@@ -114,21 +261,21 @@ function listTransactions_() {
   }));
 }
 
-function createTransaction_(input) {
+function createTransaction_(input, userId) {
   const tx = validateTransaction_(input, false);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const now = new Date().toISOString();
     const id = Utilities.getUuid();
-    sheet_().appendRow([id, tx.date, tx.type, tx.amount, tx.category, tx.note, now, now]);
+    sheet_().appendRow([id, tx.date, tx.type, tx.amount, tx.category, tx.note, now, now, userId]);
     return { id: id };
   } finally {
     lock.releaseLock();
   }
 }
 
-function updateTransaction_(input) {
+function updateTransaction_(input, userId) {
   const tx = validateTransaction_(input, true);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -136,11 +283,11 @@ function updateTransaction_(input) {
     const sheet = sheet_();
     const values = sheet.getDataRange().getValues();
     for (let i = 1; i < values.length; i++) {
-      if (String(values[i][0]) === tx.id) {
+      if (String(values[i][0]) === tx.id && String(values[i][8] || "") === userId) {
         const createdAt = values[i][6] || new Date().toISOString();
-        sheet.getRange(i + 1, 1, 1, 8).setValues([[
+        sheet.getRange(i + 1, 1, 1, 9).setValues([[
           tx.id, tx.date, tx.type, tx.amount, tx.category, tx.note,
-          createdAt, new Date().toISOString()
+          createdAt, new Date().toISOString(), userId
         ]]);
         return { id: tx.id };
       }
@@ -151,7 +298,7 @@ function updateTransaction_(input) {
   }
 }
 
-function deleteTransaction_(id) {
+function deleteTransaction_(id, userId) {
   if (!id) throw new Error("Transaction id is required.");
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -159,7 +306,7 @@ function deleteTransaction_(id) {
     const sheet = sheet_();
     const values = sheet.getDataRange().getValues();
     for (let i = values.length - 1; i >= 1; i--) {
-      if (String(values[i][0]) === String(id)) {
+      if (String(values[i][0]) === String(id) && String(values[i][8] || "") === userId) {
         sheet.deleteRow(i + 1);
         return { id: String(id) };
       }

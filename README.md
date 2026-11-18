@@ -1,4 +1,4 @@
-# Personal Expense Tracker v2
+# Personal Expense Tracker v3
 
 Ứng dụng quản lý thu chi cá nhân: **ReactJS + Vite + Google Apps Script + Google Sheets**.
 
@@ -76,6 +76,14 @@ npm run preview
 
 File production nằm trong thư mục `dist/`. Có thể deploy thư mục này lên Vercel, Netlify, Cloudflare Pages hoặc static hosting khác. Khi deploy, khai báo hai biến môi trường `VITE_GOOGLE_SCRIPT_URL` và `VITE_API_TOKEN` trong phần Environment Variables của hosting, sau đó build lại.
 
+## 4b. Đăng nhập / đăng ký (v3)
+
+- Đăng ký và đăng nhập bằng email + mật khẩu (tối thiểu 6 ký tự). Tài khoản lưu ở tab `Users` trong Google Sheets (mật khẩu được hash + salt, không lưu dạng thô).
+- Sau khi đăng nhập, phiên được lưu trong `localStorage` của trình duyệt đó (hiệu lực 365 ngày) cho tới khi bấm **Đăng xuất**.
+- Mỗi người dùng chỉ thấy giao dịch của mình (cột `userId` mới trong tab `Transactions`).
+- **Nâng cấp từ v2:** dán lại `Code.gs` mới, chạy lại `setupSheets()` (tạo tab `Users` và cột `userId`), rồi deploy version mới. Giao dịch cũ chưa có `userId`: copy `id` của user trong tab `Users` vào cột `userId` của các dòng cũ để gán cho tài khoản đó.
+- Lưu ý: vì Apps Script bị giới hạn CORS, đăng nhập đi qua GET (JSONP) trên HTTPS. Đủ dùng cho app cá nhân; app nghiêm túc nên dùng backend riêng.
+
 ## 5. Chức năng
 
 - Thêm, chỉnh sửa, xóa giao dịch.
@@ -86,6 +94,7 @@ File production nằm trong thư mục `dist/`. Có thể deploy thư mục này
 - Phân tích chi tiêu theo danh mục.
 - Tìm kiếm giao dịch và lọc loại giao dịch.
 - Export Excel gồm hai sheet: `Giao dịch` và `Tổng quan`.
+- Đăng ký, đăng nhập, đăng xuất; dữ liệu tách riêng theo tài khoản.
 - Dữ liệu đồng bộ qua Google Sheets.
 
 ## 6. Ghi chú quan trọng về bảo mật và CORS
@@ -109,7 +118,7 @@ Google Sheets là nơi lưu dữ liệu chính. Bạn có thể:
 ## 8. Cấu trúc dự án
 
 ```text
-personal-expense-tracker-v2/
+personal-expense-tracker-v3/
 ├── google-apps-script/
 │   └── Code.gs
 ├── src/
