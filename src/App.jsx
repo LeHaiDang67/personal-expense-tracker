@@ -40,7 +40,7 @@ const createEmptyForm = () => ({ type: "expense", amount: "", category: "Ăn u�
 
 function StatCard({ title, value, icon: Icon, tone, foot }) {
   return <article className={`stat-card ${tone}`}>
-    <div className="stat-top"><span>{title}</span><span className="stat-icon"><Icon size={18}/></span></div>
+    <div className="stat-top"><span>{title}</span><span className="stat-icon"><Icon size={18} /></span></div>
     <div className="stat-value">{money(value)}</div>
     <div className="stat-foot">{foot}</div>
   </article>;
@@ -61,19 +61,19 @@ function TransactionModal({ initial, onClose, onSave, busy }) {
   };
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
     <div className="modal">
-      <div className="modal-head"><div><p className="eyebrow">GIAO DỊCH</p><h2>{initial?.id ? "Chỉnh sửa giao dịch" : "Thêm giao dịch"}</h2></div><button className="icon-button" onClick={onClose}><X size={19}/></button></div>
+      <div className="modal-head"><div><p className="eyebrow">GIAO DỊCH</p><h2>{initial?.id ? "Chỉnh sửa giao dịch" : "Thêm giao dịch"}</h2></div><button className="icon-button" onClick={onClose}><X size={19} /></button></div>
       <form onSubmit={submit}>
         <div className="type-tabs">
-          <button type="button" className={form.type === "expense" ? "active expense" : ""} onClick={() => set("type", "expense")}><ArrowDownRight size={16}/> Chi tiêu</button>
-          <button type="button" className={form.type === "income" ? "active income" : ""} onClick={() => set("type", "income")}><ArrowUpRight size={16}/> Thu nhập</button>
+          <button type="button" className={form.type === "expense" ? "active expense" : ""} onClick={() => set("type", "expense")}><ArrowDownRight size={16} /> Chi tiêu</button>
+          <button type="button" className={form.type === "income" ? "active income" : ""} onClick={() => set("type", "income")}><ArrowUpRight size={16} /> Thu nhập</button>
         </div>
-        <label>Số tiền (VNĐ)<input autoFocus type="number" min="1" step="1000" required placeholder="Ví dụ: 20000" value={form.amount} onChange={e => set("amount", e.target.value)}/></label>
+        <label>Số tiền (VNĐ)<input autoFocus type="number" min="1" step="1" required placeholder="Ví dụ: 20000" value={form.amount} onChange={e => set("amount", e.target.value)} /></label>
         <div className="form-two">
           <label>Danh mục<select value={form.category} onChange={e => set("category", e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select></label>
-          <label>Ngày<input type="date" required value={form.date} onChange={e => set("date", e.target.value)}/></label>
+          <label>Ngày<input type="date" required value={form.date} onChange={e => set("date", e.target.value)} /></label>
         </div>
-        <label>Ghi chú<input maxLength="120" placeholder="Ví dụ: Ăn trưa, lương tháng..." value={form.note} onChange={e => set("note", e.target.value)}/></label>
-        <div className="modal-actions"><button type="button" className="btn btn-light" onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={busy}><Save size={16}/>{busy ? "Đang lưu..." : "Lưu giao dịch"}</button></div>
+        <label>Ghi chú<input maxLength="120" placeholder="Ví dụ: Ăn trưa, lương tháng..." value={form.note} onChange={e => set("note", e.target.value)} /></label>
+        <div className="modal-actions"><button type="button" className="btn btn-light" onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={busy}><Save size={16} />{busy ? "Đang lưu..." : "Lưu giao dịch"}</button></div>
       </form>
     </div>
   </div>;
@@ -200,63 +200,63 @@ function Tracker({ email, onLogout }) {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><Wallet size={22}/></div><div><p className="eyebrow">PERSONAL FINANCE</p><h1>Quản lý thu chi</h1><p className="subtitle">Theo dõi dòng tiền của bạn mỗi ngày.</p></div></div>
-      <div className="top-actions"><div className="sync-status"><Cloud size={15}/> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""}/> Làm mới</button><button className="btn btn-primary" onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17}/> Thêm giao dịch</button><button className="btn btn-light" onClick={onLogout}><LogOut size={15}/> Đăng xuất</button></div>
+      <div className="brand"><div className="brand-mark"><Wallet size={22} /></div><div><p className="eyebrow">PERSONAL FINANCE</p><h1>Quản lý thu chi</h1><p className="subtitle">Theo dõi dòng tiền của bạn mỗi ngày.</p></div></div>
+      <div className="top-actions"><div className="sync-status"><Cloud size={15} /> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""} /> Làm mới</button><button className="btn btn-primary" onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17} /> Thêm giao dịch</button><button className="btn btn-light" onClick={onLogout}><LogOut size={15} /> Đăng xuất</button></div>
     </header>
 
-    {error && <div className="alert alert-error"><CloudOff size={17}/><span>{error}</span><button onClick={() => setError("")}><X size={16}/></button></div>}
+    {error && <div className="alert alert-error"><CloudOff size={17} /><span>{error}</span><button onClick={() => setError("")}><X size={16} /></button></div>}
     {notice && <div className="alert alert-success">{notice}</div>}
 
     <section className="filter-bar">
       <div className="period-switch"><button className={periodMode === "month" ? "selected" : ""} onClick={() => setPeriodMode("month")}>Tháng</button><button className={periodMode === "year" ? "selected" : ""} onClick={() => setPeriodMode("year")}>Năm</button><button className={periodMode === "all" ? "selected" : ""} onClick={() => setPeriodMode("all")}>Tất cả</button></div>
-      {periodMode === "month" && <label className="period-picker"><CalendarDays size={16}/><input type="month" value={month} onChange={e => setMonth(e.target.value)}/></label>}
-      {periodMode === "year" && <label className="period-picker"><CalendarDays size={16}/><select value={year} onChange={e => setYear(e.target.value)}>{years.map(y => <option key={y}>{y}</option>)}</select></label>}
+      {periodMode === "month" && <label className="period-picker"><CalendarDays size={16} /><input type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>}
+      {periodMode === "year" && <label className="period-picker"><CalendarDays size={16} /><select value={year} onChange={e => setYear(e.target.value)}>{years.map(y => <option key={y}>{y}</option>)}</select></label>}
       <div className="period-caption">Đang xem: <strong>{periodTitle}</strong></div>
-      <button className="btn btn-light export-button" onClick={exportExcel}><Download size={16}/> Xuất Excel</button>
+      <button className="btn btn-light export-button" onClick={exportExcel}><Download size={16} /> Xuất Excel</button>
     </section>
 
     <section className="stats-grid">
-      <StatCard title="Tổng thu" value={totals.income} icon={TrendingUp} tone="income" foot="Tổng thu nhập trong kỳ"/>
-      <StatCard title="Tổng chi" value={totals.expense} icon={TrendingDown} tone="expense" foot="Tổng chi tiêu trong kỳ"/>
-      <StatCard title="Số dư" value={totals.balance} icon={Wallet} tone="balance" foot={totals.balance < 0 ? "Chi tiêu đang cao hơn thu nhập" : "Thu nhập trừ chi tiêu"}/>
+      <StatCard title="Tổng thu" value={totals.income} icon={TrendingUp} tone="income" foot="Tổng thu nhập trong kỳ" />
+      <StatCard title="Tổng chi" value={totals.expense} icon={TrendingDown} tone="expense" foot="Tổng chi tiêu trong kỳ" />
+      <StatCard title="Số dư" value={totals.balance} icon={Wallet} tone="balance" foot={totals.balance < 0 ? "Chi tiêu đang cao hơn thu nhập" : "Thu nhập trừ chi tiêu"} />
     </section>
 
     <section className="analytics-grid">
       <article className="panel chart-panel">
-        <div className="panel-heading"><div><p className="eyebrow">CASH FLOW</p><h2>Thu chi theo tháng</h2></div><span className="chart-legend"><i className="legend-income"/> Thu <i className="legend-expense"/> Chi</span></div>
+        <div className="panel-heading"><div><p className="eyebrow">CASH FLOW</p><h2>Thu chi theo tháng</h2></div><span className="chart-legend"><i className="legend-income" /> Thu <i className="legend-expense" /> Chi</span></div>
         <div className="chart-area">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={monthlyData} margin={{ top: 8, right: 8, left: -15, bottom: 0 }} barGap={5}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f5"/>
-              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#98a2b3", fontSize: 11 }}/>
-              <YAxis axisLine={false} tickLine={false} tick={{ fill: "#98a2b3", fontSize: 10 }} tickFormatter={shortMoney}/>
-              <Tooltip formatter={(v, name) => [money(v), name]} contentStyle={{ border: "1px solid #e8edf4", borderRadius: 10, fontSize: 12 }}/>
-              <Bar dataKey="Thu" fill="#19b88a" radius={[5,5,0,0]} maxBarSize={22}/>
-              <Bar dataKey="Chi" fill="#f07880" radius={[5,5,0,0]} maxBarSize={22}/>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f5" />
+              <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#98a2b3", fontSize: 11 }} />
+              <YAxis axisLine={false} tickLine={false} tick={{ fill: "#98a2b3", fontSize: 10 }} tickFormatter={shortMoney} />
+              <Tooltip formatter={(v, name) => [money(v), name]} contentStyle={{ border: "1px solid #e8edf4", borderRadius: 10, fontSize: 12 }} />
+              <Bar dataKey="Thu" fill="#19b88a" radius={[5, 5, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="Chi" fill="#f07880" radius={[5, 5, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </article>
       <article className="panel category-panel">
-        <div className="panel-heading"><div><p className="eyebrow">SPENDING BREAKDOWN</p><h2>Chi theo danh mục</h2></div><ChartNoAxesCombined size={19} className="muted-icon"/></div>
+        <div className="panel-heading"><div><p className="eyebrow">SPENDING BREAKDOWN</p><h2>Chi theo danh mục</h2></div><ChartNoAxesCombined size={19} className="muted-icon" /></div>
         {categoryData.length ? <div className="category-list">{categoryData.map((c, i) => {
           const percent = totals.expense ? c.amount / totals.expense * 100 : 0;
-          return <div className="category-row" key={c.name}><div className="category-meta"><span>{c.name}</span><strong>{money(c.amount)}</strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${percent}%`, opacity: 1 - i * .045 }}/></div><div className="category-percent">{percent.toFixed(1)}%</div></div>;
+          return <div className="category-row" key={c.name}><div className="category-meta"><span>{c.name}</span><strong>{money(c.amount)}</strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${percent}%`, opacity: 1 - i * .045 }} /></div><div className="category-percent">{percent.toFixed(1)}%</div></div>;
         })}</div> : <div className="empty-chart">Chưa có chi tiêu trong kỳ này.</div>}
       </article>
     </section>
 
     <section className="panel transactions-panel">
-      <div className="panel-heading transaction-heading"><div><p className="eyebrow">TRANSACTION HISTORY</p><h2>Lịch sử giao dịch <span className="count-badge">{filteredTransactions.length}</span></h2></div><div className="table-tools"><label className="search-box"><Search size={16}/><input placeholder="Tìm giao dịch..." value={search} onChange={e => setSearch(e.target.value)}/></label><select className="type-filter" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="all">Tất cả loại</option><option value="income">Thu nhập</option><option value="expense">Chi tiêu</option></select></div></div>
+      <div className="panel-heading transaction-heading"><div><p className="eyebrow">TRANSACTION HISTORY</p><h2>Lịch sử giao dịch <span className="count-badge">{filteredTransactions.length}</span></h2></div><div className="table-tools"><label className="search-box"><Search size={16} /><input placeholder="Tìm giao dịch..." value={search} onChange={e => setSearch(e.target.value)} /></label><select className="type-filter" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="all">Tất cả loại</option><option value="income">Thu nhập</option><option value="expense">Chi tiêu</option></select></div></div>
       <div className="table-wrap">
         <table><thead><tr><th>NGÀY</th><th>GIAO DỊCH</th><th>DANH MỤC</th><th>LOẠI</th><th className="text-right">SỐ TIỀN</th><th></th></tr></thead>
-          <tbody>{filteredTransactions.map(t => <tr key={t.id}><td className="date-cell">{formatDate(t.date)}</td><td><div className="transaction-name">{t.note || t.category}</div><div className="transaction-sub">{t.type === "income" ? "Khoản thu" : "Khoản chi"}</div></td><td><span className="category-chip">{t.category}</span></td><td><span className={`type-chip ${t.type}`}>{t.type === "income" ? "Thu nhập" : "Chi tiêu"}</span></td><td className={`text-right amount-cell ${t.type}`}>{t.type === "income" ? "+" : "−"}{money(t.amount)}</td><td><div className="row-actions"><button title="Chỉnh sửa" onClick={() => setModal({ ...t })}><Pencil size={15}/></button><button title="Xóa" onClick={() => removeTransaction(t)} disabled={busy}><Trash2 size={15}/></button></div></td></tr>)}</tbody>
+          <tbody>{filteredTransactions.map(t => <tr key={t.id}><td className="date-cell">{formatDate(t.date)}</td><td><div className="transaction-name">{t.note || t.category}</div><div className="transaction-sub">{t.type === "income" ? "Khoản thu" : "Khoản chi"}</div></td><td><span className="category-chip">{t.category}</span></td><td><span className={`type-chip ${t.type}`}>{t.type === "income" ? "Thu nhập" : "Chi tiêu"}</span></td><td className={`text-right amount-cell ${t.type}`}>{t.type === "income" ? "+" : "−"}{money(t.amount)}</td><td><div className="row-actions"><button title="Chỉnh sửa" onClick={() => setModal({ ...t })}><Pencil size={15} /></button><button title="Xóa" onClick={() => removeTransaction(t)} disabled={busy}><Trash2 size={15} /></button></div></td></tr>)}</tbody>
         </table>
-        {loading ? <div className="empty-state"><LoaderCircle className="spin" size={20}/> Đang tải dữ liệu từ Google Sheets...</div> : !filteredTransactions.length ? <div className="empty-state"><Wallet size={24}/><strong>Chưa có giao dịch</strong><span>Thử đổi khoảng thời gian hoặc thêm giao dịch mới.</span></div> : null}
+        {loading ? <div className="empty-state"><LoaderCircle className="spin" size={20} /> Đang tải dữ liệu từ Google Sheets...</div> : !filteredTransactions.length ? <div className="empty-state"><Wallet size={24} /><strong>Chưa có giao dịch</strong><span>Thử đổi khoảng thời gian hoặc thêm giao dịch mới.</span></div> : null}
       </div>
     </section>
-    <footer><span>Personal Expense Tracker · React + Vite</span><span><Cloud size={13}/> Dữ liệu lưu trên Google Sheets</span></footer>
-    {modal && <TransactionModal initial={modal} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy}/>}
+    <footer><span>Personal Expense Tracker · React + Vite</span><span><Cloud size={13} /> Dữ liệu lưu trên Google Sheets</span></footer>
+    {modal && <TransactionModal initial={modal} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy} />}
   </div>;
 }
 
@@ -279,12 +279,12 @@ function AuthScreen({ onDone }) {
   };
   return <div className="auth-wrap">
     <form className="auth-card" onSubmit={submit}>
-      <div className="brand-mark"><Wallet size={22}/></div>
+      <div className="brand-mark"><Wallet size={22} /></div>
       <h1>{mode === "login" ? "Đăng nhập" : "Đăng ký"}</h1>
       <p className="subtitle">Quản lý thu chi cá nhân</p>
       {error && <div className="alert alert-error"><span>{error}</span></div>}
-      <label>Email<input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)}/></label>
-      <label>Mật khẩu<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)}/></label>
+      <label>Email<input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Mật khẩu<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /></label>
       <button className="btn btn-primary" disabled={busy}>{busy ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}</button>
       <button type="button" className="link-button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
         {mode === "login" ? "Chưa có tài khoản? Đăng ký" : "Đã có tài khoản? Đăng nhập"}
@@ -296,6 +296,6 @@ function AuthScreen({ onDone }) {
 export default function App() {
   const [email, setEmail] = useState(() => getSession()?.email || "");
   const handleLogout = useCallback(() => { logout(); setEmail(""); }, []);
-  if (!email) return <AuthScreen onDone={setEmail}/>;
-  return <Tracker email={email} onLogout={handleLogout}/>;
+  if (!email) return <AuthScreen onDone={setEmail} />;
+  return <Tracker email={email} onLogout={handleLogout} />;
 }
