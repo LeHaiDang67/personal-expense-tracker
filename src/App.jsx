@@ -10,7 +10,7 @@ import {
 import { loadGoogleIdentity } from "./lib/google";
 import {
   addTransaction, deleteTransaction, getTransactions, updateTransaction,
-  getSession, login, register, logout, clearSession, verifyEmail, loginWithGoogle, requestPasswordReset, resetPassword
+  getSession, restoreSession, login, register, logout, clearSession, verifyEmail, loginWithGoogle, requestPasswordReset, resetPassword
 } from "./lib/api";
 
 const EXPENSE_CATEGORIES = ["Ăn uống", "Di chuyển", "Mua sắm", "Nhà cửa", "Hóa đơn", "Sức khỏe", "Giải trí", "Giáo dục", "Khác"];
@@ -329,6 +329,7 @@ function AuthScreen({ onDone }) {
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
     if (/^#(?:reset|verify)=/.test(window.location.hash)) window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -337,7 +338,7 @@ function AuthScreen({ onDone }) {
   const googleLogin = async credential => {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setError("");
-    try { const data = await loginWithGoogle(credential); onDone(data.email); }
+    try { const data = await loginWithGoogle(credential, rememberMe); onDone(data.email); }
     catch (err) { setError(err.message); }
     finally { inFlight.current = false; setBusy(false); }
   };
@@ -358,7 +359,7 @@ function AuthScreen({ onDone }) {
         const data = await register(email);
         setNotice(data.message);
       } else {
-        const data = await login(email, password);
+        const data = await login(email, password, rememberMe);
         onDone(data.email);
       }
     } catch (err) {
@@ -373,6 +374,7 @@ function AuthScreen({ onDone }) {
       <p className="subtitle">Quản lý thu chi cá nhân</p>
       {error && <div className="alert alert-error" role="alert"><span>{error}</span></div>}
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      {(mode === "login" || mode === "register") && <label className="remember-login"><input type="checkbox" checked={rememberMe} disabled={busy} onChange={e => setRememberMe(e.target.checked)} /><span>Ghi nhớ đăng nhập 7 ngày trên thiết bị này</span></label>}
       {(mode === "login" || mode === "register") && <GoogleSignIn onCredential={googleLogin} disabled={busy} />}
       {mode === "forgot" && <p className="auth-help">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>}
       {mode === "register" && <p className="auth-help">Chúng tôi sẽ gửi liên kết để bạn xác minh email và tự đặt mật khẩu. Tài khoản cũ vẫn giữ nguyên giao dịch sau khi xác minh.</p>}
@@ -390,9 +392,23 @@ function AuthScreen({ onDone }) {
 }
 
 export default function App() {
+  const [accountLink] = useState(() => /^#(?:reset|verify)=/.test(window.location.hash));
   const [email, setEmail] = useState(() => /^#(?:reset|verify)=/.test(window.location.hash) ? "" : getSession()?.email || "");
+  const [restoring, setRestoring] = useState(() => !accountLink);
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  useEffect(() => {
+    if (accountLink) { setRestoring(false); return; }
+    let active = true;
+    setRestoring(true); setRestoreError("");
+    restoreSession().then(session => { if (active) setEmail(session?.email || ""); })
+      .catch(() => { if (active) setRestoreError("Chưa khôi phục được phiên. Kiểm tra kết nối rồi thử lại."); })
+      .finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, [accountLink, restoreAttempt]);
   const handleLogout = useCallback(async () => { await logout(); setEmail(""); }, []);
   const handleSessionExpired = useCallback(() => { clearSession(); setEmail(""); }, []);
+  if (restoring || restoreError) return <div className="auth-wrap"><div className="auth-card" role="status">{restoring ? <><LoaderCircle className="spin" size={24} /><p>Đang khôi phục phiên đăng nhập...</p></> : <><p>{restoreError}</p><button className="btn btn-primary" onClick={() => setRestoreAttempt(value => value + 1)}>Thử lại</button></>}</div></div>;
   if (!email) return <AuthScreen onDone={setEmail} />;
   return <Tracker email={email} onLogout={handleLogout} onSessionExpired={handleSessionExpired} />;
 }

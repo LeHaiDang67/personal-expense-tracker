@@ -1,4 +1,4 @@
-# Personal Expense Tracker v4
+# Personal Expense Tracker v4.1
 
 Ứng dụng quản lý thu chi cá nhân: **ReactJS + Vite + Google Apps Script + Google Sheets**.
 
@@ -121,6 +121,7 @@ Khi thử local, APP_URL có thể là http://localhost:5173/ hoặc http://127.
 3. Nếu phát hiện công thức trong ba tab của ứng dụng, hàm thay công thức bằng văn bản bắt đầu bằng [Công thức đã bị chặn], giữ lại nội dung công thức để kiểm tra. Không giữ kết quả đã tính của công thức, vì kết quả có thể là dữ liệu bị đọc trái phép. Nên kiểm tra các ô được đánh dấu sau nâng cấp.
 4. Script Property SECURITY_SCHEMA được đặt tự động thành 4 khi nâng cấp hoàn tất. Không tự đặt giá trị này để bỏ qua bước kiểm tra.
 5. Chạy securitySelfTest. Xem Execution log có passed: true, bcryptCost: 12 và elapsedMs. Hàm không gửi email và không thay đổi dòng dữ liệu. Đây là bước kiểm tra thư viện trên V8 của Apps Script thật; kiểm thử local không thay thế được bước này.
+6. Chạy authorizeGoogleSignIn bằng đúng tài khoản triển khai. Hàm tải khóa công khai của Google để yêu cầu/kiểm tra quyền script.external_request, không gửi dữ liệu tài khoản hoặc email. Tự hoàn tất Review permissions nếu Google yêu cầu; phải cấp quyền kết nối dịch vụ bên ngoài. securitySelfTest chỉ kiểm tra bcrypt, không kiểm tra quyền UrlFetchApp.
 
 Nếu self-test thất bại, chưa triển khai. Nếu thời gian chạy quá chậm dẫn đến timeout đăng nhập, cần đánh giá môi trường thực trước khi mở lại web; không bỏ kiểm tra mật khẩu để né timeout.
 
@@ -144,7 +145,8 @@ Nếu self-test thất bại, chưa triển khai. Nếu thời gian chạy quá 
 - Google vẫn hỗ trợ Gmail/Workspace. Khi nhận quyền sở hữu tài khoản cũ chưa xác minh, máy chủ xóa mật khẩu chưa tin cậy, thu hồi phiên cũ và token email cũ, giữ userId. Chỉ mật khẩu đã được chủ email xác minh theo v4 mới được giữ khi liên kết Google.
 - Thử thêm/sửa/xóa giao dịch hợp lệ; nội dung bắt đầu bằng công thức phải bị chặn mà không thay đổi dữ liệu.
 - Đăng xuất thu hồi mọi phiên của tài khoản trên máy chủ, kể cả bản sao token; nếu mất mạng phải thử lại để hoàn tất thu hồi.
-- Phiên mới tối đa 8 giờ, chỉ nằm trong bộ nhớ tab. Tải lại/đóng trang cần đăng nhập lại. Phiên v3 từng lưu trong localStorage được xóa khỏi trình duyệt.
+- Chọn **Ghi nhớ đăng nhập 7 ngày trên thiết bị này** trước khi đăng nhập email hoặc Google để giữ phiên khi tải lại, đóng rồi mở trình duyệt. Phiên hết hạn tuyệt đối sau 7 ngày từ lúc đăng nhập, không tự gia hạn. Bỏ chọn dùng session cookie, máy chủ vẫn giới hạn 8 giờ. Đăng xuất hoặc đặt lại mật khẩu thu hồi các phiên trước đó.
+- Phiên nằm trong cookie HttpOnly, Secure, SameSite=Strict do `/api/expense` trên Vercel đặt. JavaScript chỉ nhận email và thời điểm hết hạn. Không lưu bearer token trong localStorage; token v3 cũ được xóa.
 
 ### Giới hạn chống lạm dụng
 
@@ -180,15 +182,24 @@ Cấu hình OAuth giữ như trước: thêm origin thật vào Authorized JavaS
 
 ## 6. Ghi chú quan trọng về bảo mật và CORS
 
-Apps Script ContentService có giới hạn CORS/redirect khi được gọi từ frontend trên domain khác. Dự án dùng:
-- JSONP cho thao tác đọc (`GET`) để tránh CORS.
-- `POST` dạng `text/plain` với `mode: no-cors` cho thao tác ghi, tránh preflight.
-- Sau POST, frontend đọc một xác nhận nhỏ qua JSONP theo `requestId` ngẫu nhiên. Máy chủ hoàn tất ghi rồi lưu kết quả hoặc lỗi trong cache tối đa 10 phút. Frontend chỉ cập nhật giao dịch liên quan sau xác nhận thành công, không chờ cố định 900 ms và không tải lại toàn bộ danh sách hai lần.
-- Nếu cache bị thu hồi sớm hoặc mất kết nối, ứng dụng báo chưa xác nhận được, không báo thành công giả. Hãy làm mới để kiểm tra. Thử lại thao tác thêm trong cùng form dùng cùng ID, tránh tạo bản ghi trùng.
+Frontend gọi `/api/expense` cùng origin bằng JSON. Vercel Function gọi Apps Script phía máy chủ và nhận phản hồi hoàn tất trực tiếp; trình duyệt không dùng JSONP hoặc polling receipt. Vite cũng cung cấp endpoint này khi chạy `npm run dev`.
 
-**API token được nhúng vào frontend khi build Vite nên người xem source/bundle có thể đọc được.** Token này chỉ ngăn truy cập ngẫu nhiên. Phiên người dùng được ký bằng `SESSION_SECRET` riêng trong Script Properties; không dùng API token công khai làm khóa ký như bản cũ. API token không cho phép tự tạo phiên hợp lệ.
+Backend kiểm tra Origin, JSON Content-Type và Fetch Metadata để chặn yêu cầu khác nguồn; GET chỉ cho phép khôi phục phiên. Mọi phản hồi riêng tư có `Cache-Control: private, no-store`. Cookie production có prefix `__Host-`, HttpOnly, Secure, SameSite=Strict, Path=/, không Domain. Chỉ khi chọn ghi nhớ mới có Max-Age, tối đa 604800 giây. Khôi phục phiên luôn xác minh chữ ký, thời hạn và authVersion trên Apps Script, không tự cấp lại cookie.
 
-Kiến trúc vẫn dành cho ứng dụng cá nhân: JSONP thực thi mã từ Apps Script và bearer token vẫn có thể được JavaScript trong trang truy cập. Phiên chỉ giữ trong bộ nhớ giúp tránh lưu bền vững, nhưng không thay thế được cookie HttpOnly và backend HTTPS/CORS chuẩn. XSS đang hoạt động hoặc script bên thứ ba bị xâm nhập vẫn có thể đánh cắp phiên. Độ trễ và quota Apps Script/Sheets vẫn phụ thuộc Google; giới hạn trong ứng dụng không chặn được tấn công làm cạn quota ngay ở hạ tầng Google. Google token được xác minh qua `tokeninfo`, phù hợp bản triển khai nhỏ; Google khuyến nghị thư viện xác minh JWT phía backend cho production ([tài liệu xác minh ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Khi mở rộng hoặc lưu dữ liệu nhạy cảm, nên chuyển xác thực sang dịch vụ chuyên dụng và dùng backend HTTPS/CORS chuẩn, thay vì coi bản nâng cấp này là một hệ thống đã được kiểm toán bảo mật.
+Khi mất mạng, khôi phục phiên cho phép thử lại và đăng xuất chưa thành công giữ cookie để có thể hoàn tất thu hồi. Thử lại thao tác thêm trong cùng form dùng cùng ID, tránh tạo bản ghi trùng.
+
+Backend đọc `GOOGLE_SCRIPT_URL`/`API_TOKEN`, hoặc các biến `VITE_GOOGLE_SCRIPT_URL`/`VITE_API_TOKEN` hiện có để tương thích cấu hình Vercel cũ. Frontend mới chỉ dùng VITE_GOOGLE_CLIENT_ID. API token từng được công khai ở bản trước, chỉ ngăn truy cập ngẫu nhiên; chữ ký phiên dùng SESSION_SECRET riêng trong Script Properties.
+
+HttpOnly ngăn JavaScript đọc cookie nhưng XSS đang hoạt động vẫn có thể thao tác thay người dùng. Độ trễ và quota Apps Script/Sheets cùng hạn mức Vercel Functions vẫn phụ thuộc nhà cung cấp; giới hạn ứng dụng không chặn được việc làm cạn quota ngay ở hạ tầng Google. Google token vẫn được xác minh qua tokeninfo. Bản này chưa được kiểm toán bảo mật độc lập.
+
+### Cập nhật từ v4 lên v4.1
+
+1. Chép Code.gs và Security.gs mới vào Apps Script; Bcrypt.gs giữ nguyên. Không cần sửa Script Properties hay chạy lại setupSheets.
+2. Lưu rồi **Deploy → Manage deployments → Edit → New version → Deploy**, giữ deployment URL cũ. Phải cập nhật Apps Script trước frontend để hỗ trợ POST session/list và cờ rememberMe.
+3. Push main để Vercel build cả giao diện và api/expense.js. Giữ các biến môi trường hiện có, không cần thêm dịch vụ lưu phiên.
+4. Mở web, tích ghi nhớ rồi đăng nhập một lần. Tải lại, đóng tab và mở lại cùng địa chỉ phải vẫn thấy tài khoản. Đăng xuất rồi mở lại phải thấy màn hình đăng nhập.
+
+Chạy local bằng http://localhost hoặc http://127.0.0.1: Vite đặt cookie HttpOnly không Secure với tên expense_session_dev. Truy cập IP LAN qua HTTP không được hỗ trợ cho phiên; dùng HTTPS khi thử trực tiếp từ iPhone. `vite preview` chỉ phục vụ bản tĩnh, cần Vercel hoặc `npm run dev` để có API. Safari riêng tư/xóa dữ liệu web hoặc đăng xuất sẽ kết thúc phiên lưu.
 
 ## 7. Sao lưu
 
@@ -226,6 +237,7 @@ personal-expense-tracker/
 - **Không kết nối được:** kiểm tra URL `/exec`, quyền deploy là `Anyone`, Apps Script đã deploy version mới.
 - **Lưu không được xác nhận:** bấm Làm mới để kiểm tra; bảo đảm đã triển khai bản Apps Script mới cùng frontend. Không tạo lại bằng form mới trước khi kiểm tra giao dịch đã tồn tại chưa.
 - **Google báo origin/client không hợp lệ:** kiểm tra loại OAuth client, Authorized JavaScript origins, và hai client ID frontend/backend khớp nhau.
+- **UrlFetchApp.fetch thiếu quyền script.external_request:** thêm/chạy authorizeGoogleSignIn trong trình chỉnh sửa bằng tài khoản Execute as: Me và tự cấp quyền Google yêu cầu. Nếu appsscript.json có oauthScopes được khai báo thủ công, thêm https://www.googleapis.com/auth/script.external_request vào danh sách hiện có (giữ các scope khác), cấp quyền lại và deploy New version. Nếu scope do Apps Script suy ra tự động, thường chỉ cần cấp lại quyền rồi thử đăng nhập Google.
 - **Không nhận email đặt lại:** kiểm tra thư rác, `APP_URL`, quyền MailApp, hạn mức gửi mail và mục Executions trong Apps Script. Chờ ít nhất 60 giây trước khi yêu cầu lại.
 - **Ngày bị lệch:** trong Apps Script vào Project Settings, đặt Time zone phù hợp, ví dụ `Asia/Ho_Chi_Minh`.
 

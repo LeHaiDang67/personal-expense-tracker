@@ -1,6 +1,7 @@
 /** Security helpers. Deploy together with Code.gs and Bcrypt.gs. */
 const SECURITY_SCHEMA = "4";
 const SESSION_HOURS = 8;
+const REMEMBER_SESSION_HOURS = 7 * 24;
 const BCRYPT_COST = 12;
 const PASSWORD_SCHEME = "bcrypt-12-v1";
 const USER_WIDTH = 13;
@@ -169,10 +170,10 @@ function hashPassword_(password) {
   return ExpenseBcrypt.hashSync(value, salt);
 }
 
-function makeSession_(userId, email, version) {
-  const exp = Date.now() + SESSION_HOURS * 3600000;
+function makeSession_(userId, email, version, rememberMe) {
+  const exp = Date.now() + (rememberMe === true ? REMEMBER_SESSION_HOURS : SESSION_HOURS) * 3600000;
   const body = ["v4", userId, exp, Number(version || 0), Utilities.getUuid()].join(".");
-  return { ok: true, session: body + "." + sign_(body), email, expiresAt: exp };
+  return { ok: true, session: body + "." + sign_(body), email, expiresAt: exp, rememberMe: rememberMe === true };
 }
 
 function userFromSession_(session) {
@@ -181,10 +182,16 @@ function userFromSession_(session) {
     throw authError_("Phiên không hợp lệ. Vui lòng đăng nhập lại.");
   }
   const expires = Number(parts[2]);
-  if (!Number.isSafeInteger(expires) || expires <= Date.now() || expires > Date.now() + SESSION_HOURS * 3600000) throw authError_("Phiên đã hết hạn. Vui lòng đăng nhập lại.");
+  if (!Number.isSafeInteger(expires) || expires <= Date.now() || expires > Date.now() + REMEMBER_SESSION_HOURS * 3600000) throw authError_("Phiên đã hết hạn. Vui lòng đăng nhập lại.");
   const user = userRows_().slice(1).find(row => String(row[0]) === parts[1]);
   if (!user || !user[10] || String(user[6] || 0) !== parts[3]) throw authError_("Phiên đã bị thu hồi. Vui lòng đăng nhập lại.");
   return parts[1];
+}
+
+function sessionInfo_(session) {
+  const userId = userFromSession_(session);
+  const user = userRows_().slice(1).find(row => String(row[0]) === userId);
+  return { email: String(user[1]), expiresAt: Number(String(session).split(".")[2]) };
 }
 
 function logout_(session) {
@@ -246,7 +253,7 @@ function register_(email) {
   });
 }
 
-function login_(email, password) {
+function login_(email, password, rememberMe) {
   const normalized = cleanEmail_(email);
   const row = userRows_().slice(1).find(value => String(value[1]).toLowerCase() === normalized);
   if (!row) throw new Error("Email hoặc mật khẩu không đúng.");
@@ -255,10 +262,10 @@ function login_(email, password) {
   }
   const candidate = String(password || "");
   if (!row[3] || ExpenseBcrypt.truncates(candidate) || !/^\$2b\$12\$/.test(String(row[3])) || !ExpenseBcrypt.compareSync(candidate, String(row[3]))) throw new Error("Email hoặc mật khẩu không đúng.");
-  return makeSession_(String(row[0]), normalized, row[6]);
+  return makeSession_(String(row[0]), normalized, row[6], rememberMe);
 }
 
-function googleLogin_(credential) {
+function googleLogin_(credential, rememberMe) {
   const clientId = PropertiesService.getScriptProperties().getProperty("GOOGLE_CLIENT_ID");
   if (!clientId) throw new Error("Chưa cấu hình đăng nhập Google trên máy chủ.");
   if (!credential || String(credential).length > 10000) throw new Error("Thông tin Google không hợp lệ.");
@@ -292,7 +299,7 @@ function googleLogin_(credential) {
     row[7] = ""; row[8] = ""; row[12] = "";
     row[10] = row[10] || new Date().toISOString();
     writeUser_(sheet, index, row);
-    return makeSession_(String(row[0]), String(row[1]), row[6]);
+    return makeSession_(String(row[0]), String(row[1]), row[6], rememberMe);
   });
 }
 
@@ -326,6 +333,14 @@ function consumeAccountLink_(token, password, purpose) {
 
 function verifyEmail_(token, password) { return consumeAccountLink_(token, password, "verify"); }
 function resetPassword_(token, password) { return consumeAccountLink_(token, password, "reset"); }
+
+// Run manually as the deployment owner to request/check external_request.
+// Only downloads Google's public signing keys; sends no account data or email.
+function authorizeGoogleSignIn() {
+  const response = UrlFetchApp.fetch("https://www.googleapis.com/oauth2/v3/certs", { muteHttpExceptions: true });
+  if (response.getResponseCode() !== 200) throw new Error("Chưa kiểm tra được kết nối Google. Vui lòng thử lại.");
+  console.log("Đã cấp quyền kết nối Google cho Apps Script.");
+}
 
 // Run manually in the Apps Script editor after setup. Sends no email and does
 // not alter spreadsheet rows; verifies the actual Apps Script V8 bcrypt runtime.

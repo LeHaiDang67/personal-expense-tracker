@@ -141,13 +141,16 @@ function doPost(e) {
     enforceLimits_(payload);
     let result;
     switch (payload.action) {
-      case "login": result = login_(payload.email, payload.password); break;
+      case "login": result = login_(payload.email, payload.password, payload.rememberMe); break;
       case "register": result = register_(payload.email); break;
       case "verifyEmail": result = verifyEmail_(payload.verifyToken, payload.password); break;
       case "logout": result = logout_(payload.session); break;
-      case "googleLogin": result = googleLogin_(payload.credential); break;
+      case "googleLogin": result = googleLogin_(payload.credential, payload.rememberMe); break;
       case "forgotPassword": result = forgotPassword_(payload.email); break;
       case "resetPassword": result = resetPassword_(payload.resetToken, payload.password); break;
+      case "session": result = sessionInfo_(payload.session); break;
+      case "list": result = { transactions: listTransactions_(userFromSession_(payload.session)) }; break;
+      case "health": result = { securityVersion: SECURITY_SCHEMA, cookieSessions: true }; break;
       default: {
         const userId = userFromSession_(payload.session);
         if (payload.action === "create") result = createTransaction_(payload.transaction, userId);

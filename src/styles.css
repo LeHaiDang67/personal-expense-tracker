@@ -35,6 +35,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .auth-wrap{min-height:100vh;min-height:100dvh;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .auth-card{min-width:0}
 .auth-help{font-size:13px;line-height:1.6;color:#667085;margin:0;overflow-wrap:anywhere}
+.auth-card .remember-login{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:13px;line-height:1.5;font-weight:500;cursor:pointer}
+.auth-card .remember-login input{width:20px;height:20px;min-height:20px;flex:0 0 20px;padding:0;accent-color:#4264e8}
 .google-signin{min-width:0;overflow:hidden}
 .google-signin>div:first-child{display:flex;justify-content:center;min-height:44px}
 .auth-divider{display:flex;align-items:center;gap:12px;margin-top:16px;color:#8792a5;font-size:12px}
