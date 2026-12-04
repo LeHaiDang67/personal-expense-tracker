@@ -16,3 +16,66 @@ footer{display:flex;justify-content:space-between;align-items:center;padding:17p
 
 .auth-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}.auth-card{width:100%;max-width:380px;background:#fff;border:1px solid #e9edf4;border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:14px;box-shadow:0 8px 28px #1d293910}.auth-card h1{margin:0;font-size:22px}.auth-card label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#526078}.auth-card input{border:1px solid #e3e8f0;border-radius:9px;padding:10px 12px;font-size:13px;outline:0}.auth-card input:focus{border-color:#4264e8}.auth-card .btn{padding:12px}.link-button{background:none;border:0;color:#4264e8;font-size:12px;font-weight:600}
 @media(max-width:700px){.top-actions{flex-wrap:wrap}}
+
+/* Touch targets and flexible sizing also apply to tablets and long content. */
+.app-shell,.panel,.brand>div,.stat-card,.table-tools,.search-box{min-width:0}
+.topbar,.top-actions{flex-wrap:wrap}
+.sync-status{overflow-wrap:anywhere}
+.btn,.icon-button,.row-actions button,.period-switch button,.link-button{min-height:44px}
+.icon-button,.row-actions button{min-width:44px}
+button,input,select{touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7891f3;outline-offset:2px}
+.stat-value{overflow-wrap:anywhere}
+.transaction-name{overflow-wrap:anywhere}
+.modal-backdrop{overflow-y:auto;overscroll-behavior:contain}
+.modal fieldset{border:0;padding:0;margin:0;min-width:0}
+.modal fieldset>label{display:flex;flex-direction:column;gap:7px;font-size:10px;font-weight:700;color:#667085;margin-bottom:14px}
+.modal{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.modal input,.modal select,.auth-card input{min-width:0;font-size:16px;min-height:44px}
+.auth-wrap{min-height:100vh;min-height:100dvh;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.auth-card{min-width:0}
+.auth-help{font-size:13px;line-height:1.6;color:#667085;margin:0;overflow-wrap:anywhere}
+.google-signin{min-width:0;overflow:hidden}
+.google-signin>div:first-child{display:flex;justify-content:center;min-height:44px}
+.auth-divider{display:flex;align-items:center;gap:12px;margin-top:16px;color:#8792a5;font-size:12px}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#e3e8f0;flex:1}
+.alert{overflow-wrap:anywhere;line-height:1.6}
+@media(max-width:600px){
+  .app-shell{padding:max(20px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .brand{gap:10px}.brand-mark{flex-shrink:0}.brand h1{font-size:23px}.subtitle{font-size:13px;line-height:1.5}
+  .top-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .top-actions .sync-status{grid-column:1/-1;margin:0 0 4px;font-size:13px}
+  .top-actions .btn{font-size:13px;padding:10px}
+  .top-actions .btn-primary{grid-column:1/-1;grid-row:2}
+  .filter-bar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+  .period-switch{justify-content:stretch}.period-switch button{flex:1;font-size:14px;padding:8px}
+  .period-picker{border:0;padding:0;min-width:0}.period-picker input,.period-picker select{min-width:0;width:100%;min-height:44px;font-size:16px}
+  .period-caption{display:block;font-size:12px;order:0}.export-button{margin:0;font-size:13px}
+  .stats-grid{grid-template-columns:1fr;gap:10px}.stat-top{font-size:14px}.stat-value{font-size:27px;margin:6px 0}.stat-foot{font-size:12px}
+  .analytics-grid{grid-template-columns:minmax(0,1fr)}.chart-panel,.category-panel{padding:16px 12px}
+  .panel-heading h2,.modal h2{font-size:17px}.eyebrow{font-size:10px}.chart-legend{font-size:11px;gap:4px}.chart-legend i{margin-left:3px}
+  .category-meta,.category-meta strong,.category-percent{font-size:13px}.category-meta{flex-wrap:wrap}.empty-chart{font-size:13px}
+  .transactions-panel{padding:16px 12px 6px}.transaction-heading{align-items:stretch;flex-direction:column}
+  .table-tools{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+  .search-box{padding:0 10px;min-height:44px}.search-box input{font-size:16px;min-width:0;width:100%;min-height:44px}
+  .type-filter{max-width:none;font-size:16px;min-height:44px;width:100%}
+  /* Stack each existing semantic table row into a card, without duplicate DOM. */
+  .table-wrap{overflow:visible}table,tbody{display:block;min-width:0;width:100%}
+  thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;padding:14px 0;border-top:1px solid #edf0f5}
+  td{display:block;border:0;padding:0;min-width:0;font-size:13px}
+  .description-cell{grid-column:1;grid-row:1}.transaction-name{font-size:14px;line-height:1.5}.transaction-sub{font-size:12px}
+  .amount-cell{grid-column:2;grid-row:1;align-self:start;font-size:14px;white-space:normal;overflow-wrap:anywhere;max-width:155px}
+  .date-cell{grid-column:1;grid-row:2;font-size:12px}.category-cell{grid-column:1;grid-row:3;align-self:center}
+  .category-chip{font-size:12px;white-space:normal;overflow-wrap:anywhere;display:inline-block}
+  .type-cell{display:none}.actions-cell{grid-column:2;grid-row:2/4;align-self:center}
+  .row-actions{gap:4px}.row-actions button{background:#f4f6fa;color:#667085}
+  .empty-state{font-size:13px;text-align:center;line-height:1.5}.empty-state strong{font-size:15px}
+  footer{gap:10px;flex-direction:column;align-items:flex-start;font-size:11px}
+  .modal-backdrop{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .modal{padding:18px 16px;max-height:calc(100dvh - 48px)}.modal-head{gap:8px}.modal h2{line-height:1.4}
+  .modal fieldset>label,.form-two label{font-size:14px}.form-two{grid-template-columns:minmax(0,1fr)}
+  .modal-actions .btn{flex:1;font-size:14px}.type-tabs button{min-height:44px;font-size:14px}
+  .auth-card{padding:22px 18px}.auth-card label{font-size:14px}.auth-card .btn,.link-button{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation:none}}

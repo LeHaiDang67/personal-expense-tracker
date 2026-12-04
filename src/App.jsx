@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Wallet, TrendingUp, TrendingDown, Plus, Download, RefreshCw, Search,
   Trash2, Pencil, X, CalendarDays, Cloud, CloudOff, LoaderCircle, Save,
@@ -7,10 +7,10 @@ import {
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid
 } from "recharts";
-import * as XLSX from "xlsx";
+import { loadGoogleIdentity } from "./lib/google";
 import {
   addTransaction, deleteTransaction, getTransactions, updateTransaction,
-  getSession, login, register, logout
+  getSession, login, register, logout, loginWithGoogle, requestPasswordReset, resetPassword
 } from "./lib/api";
 
 const EXPENSE_CATEGORIES = ["Ăn uống", "Di chuyển", "Mua sắm", "Nhà cửa", "Hóa đơn", "Sức khỏe", "Giải trí", "Giáo dục", "Khác"];
@@ -46,8 +46,28 @@ function StatCard({ title, value, icon: Icon, tone, foot }) {
   </article>;
 }
 
-function TransactionModal({ initial, onClose, onSave, busy }) {
+function TransactionModal({ initial, onClose, onSave, busy, error }) {
   const [form, setForm] = useState(initial || createEmptyForm());
+  const [clientId] = useState(() => crypto.randomUUID());
+  const dialog = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.current?.focus();
+    const keydown = e => {
+      if (e.key === "Escape") closeRef.current();
+      if (e.key !== "Tab") return;
+      const elements = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+      const first = elements[0], last = elements.at(-1);
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener("keydown", keydown);
+    return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", keydown); previous?.focus(); };
+  }, []);
   const categories = form.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
   useEffect(() => {
     if (!categories.includes(form.category)) setForm(old => ({ ...old, category: categories[0] }));
@@ -57,23 +77,26 @@ function TransactionModal({ initial, onClose, onSave, busy }) {
     e.preventDefault();
     const amount = Number(form.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
-    onSave({ ...form, amount: Math.round(amount), note: form.note.trim() });
+    onSave({ ...form, clientId, amount: Math.round(amount), note: form.note.trim() });
   };
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-    <div className="modal">
-      <div className="modal-head"><div><p className="eyebrow">GIAO DỊCH</p><h2>{initial?.id ? "Chỉnh sửa giao dịch" : "Thêm giao dịch"}</h2></div><button className="icon-button" onClick={onClose}><X size={19} /></button></div>
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="transaction-title" tabIndex={-1} ref={dialog}>
+      <div className="modal-head"><div><p className="eyebrow">GIAO DỊCH</p><h2 id="transaction-title">{initial?.id ? "Chỉnh sửa giao dịch" : "Thêm giao dịch"}</h2></div><button className="icon-button" aria-label="Đóng" disabled={busy} onClick={onClose}><X size={19} /></button></div>
       <form onSubmit={submit}>
+        <fieldset disabled={busy}>
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
         <div className="type-tabs">
           <button type="button" className={form.type === "expense" ? "active expense" : ""} onClick={() => set("type", "expense")}><ArrowDownRight size={16} /> Chi tiêu</button>
           <button type="button" className={form.type === "income" ? "active income" : ""} onClick={() => set("type", "income")}><ArrowUpRight size={16} /> Thu nhập</button>
         </div>
-        <label>Số tiền (VNĐ)<input autoFocus type="number" min="1" step="1" required placeholder="Ví dụ: 20000" value={form.amount} onChange={e => set("amount", e.target.value)} /></label>
+        <label>Số tiền (VNĐ)<input inputMode="numeric" type="number" min="1" max="1000000000000" step="1" required placeholder="Ví dụ: 20000" value={form.amount} onChange={e => set("amount", e.target.value)} /></label>
         <div className="form-two">
           <label>Danh mục<select value={form.category} onChange={e => set("category", e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select></label>
           <label>Ngày<input type="date" required value={form.date} onChange={e => set("date", e.target.value)} /></label>
         </div>
         <label>Ghi chú<input maxLength="120" placeholder="Ví dụ: Ăn trưa, lương tháng..." value={form.note} onChange={e => set("note", e.target.value)} /></label>
-        <div className="modal-actions"><button type="button" className="btn btn-light" onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={busy}><Save size={16} />{busy ? "Đang lưu..." : "Lưu giao dịch"}</button></div>
+        <div className="modal-actions"><button type="button" className="btn btn-light" disabled={busy} onClick={onClose}>Hủy</button><button className="btn btn-primary" disabled={busy}><Save size={16} />{busy ? "Đang lưu..." : "Lưu giao dịch"}</button></div>
+        </fieldset>
       </form>
     </div>
   </div>;
@@ -138,7 +161,7 @@ function Tracker({ email, onLogout }) {
         Chi: rows.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0)
       };
     });
-  }, [transactions, periodMode, year]);
+  }, [transactions, periodMode, month, year]);
 
   const filteredTransactions = useMemo(() => {
     const q = search.trim().toLocaleLowerCase("vi");
@@ -154,14 +177,14 @@ function Tracker({ email, onLogout }) {
   const saveTransaction = async form => {
     setBusy(true); setError(""); setNotice("");
     try {
-      if (form.id) await updateTransaction(form);
-      else await addTransaction(form);
-      await refresh(false);
+      const saved = form.id ? await updateTransaction(form) : await addTransaction(form);
+      setTransactions(rows => [saved, ...rows.filter(row => row.id !== saved.id)]);
       setModal(null);
       setNotice("Đã lưu giao dịch và đồng bộ Google Sheets.");
       setTimeout(() => setNotice(""), 3500);
     } catch (e) {
-      setError(`Không xác nhận được thao tác: ${e.message}. Hãy tải lại dữ liệu để kiểm tra giao dịch đã được ghi chưa.`);
+      if (e.code === "UNAUTH") { onLogout(); return; }
+      setError(e.message);
     } finally { setBusy(false); }
   };
 
@@ -170,15 +193,19 @@ function Tracker({ email, onLogout }) {
     setBusy(true); setError(""); setNotice("");
     try {
       await deleteTransaction(t.id);
-      await refresh(false);
+      setTransactions(rows => rows.filter(row => row.id !== t.id));
       setNotice("Đã xóa giao dịch.");
       setTimeout(() => setNotice(""), 3000);
     } catch (e) {
+      if (e.code === "UNAUTH") { onLogout(); return; }
       setError(`Không xác nhận được thao tác xóa: ${e.message}. Hãy tải lại dữ liệu để kiểm tra.`);
     } finally { setBusy(false); }
   };
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    let XLSX;
+    try { XLSX = await import("xlsx"); }
+    catch { setError("Không tải được chức năng xuất Excel. Vui lòng thử lại."); return; }
     const rows = periodTransactions.map(t => ({
       "Ngày": t.date, "Loại": t.type === "income" ? "Thu nhập" : "Chi tiêu",
       "Danh mục": t.category, "Ghi chú": t.note, "Số tiền (VNĐ)": t.amount
@@ -201,7 +228,7 @@ function Tracker({ email, onLogout }) {
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Wallet size={22} /></div><div><p className="eyebrow">PERSONAL FINANCE</p><h1>Quản lý thu chi</h1><p className="subtitle">Theo dõi dòng tiền của bạn mỗi ngày.</p></div></div>
-      <div className="top-actions"><div className="sync-status"><Cloud size={15} /> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "spin" : ""} /> Làm mới</button><button className="btn btn-primary" onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17} /> Thêm giao dịch</button><button className="btn btn-light" onClick={onLogout}><LogOut size={15} /> Đăng xuất</button></div>
+      <div className="top-actions"><div className="sync-status"><Cloud size={15} /> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading || busy}><RefreshCw size={15} className={loading ? "spin" : ""} /> Làm mới</button><button className="btn btn-primary" disabled={loading || busy} onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17} /> Thêm giao dịch</button><button className="btn btn-light" disabled={busy} onClick={onLogout}><LogOut size={15} /> Đăng xuất</button></div>
     </header>
 
     {error && <div className="alert alert-error"><CloudOff size={17} /><span>{error}</span><button onClick={() => setError("")}><X size={16} /></button></div>}
@@ -250,51 +277,106 @@ function Tracker({ email, onLogout }) {
       <div className="panel-heading transaction-heading"><div><p className="eyebrow">TRANSACTION HISTORY</p><h2>Lịch sử giao dịch <span className="count-badge">{filteredTransactions.length}</span></h2></div><div className="table-tools"><label className="search-box"><Search size={16} /><input placeholder="Tìm giao dịch..." value={search} onChange={e => setSearch(e.target.value)} /></label><select className="type-filter" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="all">Tất cả loại</option><option value="income">Thu nhập</option><option value="expense">Chi tiêu</option></select></div></div>
       <div className="table-wrap">
         <table><thead><tr><th>NGÀY</th><th>GIAO DỊCH</th><th>DANH MỤC</th><th>LOẠI</th><th className="text-right">SỐ TIỀN</th><th></th></tr></thead>
-          <tbody>{filteredTransactions.map(t => <tr key={t.id}><td className="date-cell">{formatDate(t.date)}</td><td><div className="transaction-name">{t.note || t.category}</div><div className="transaction-sub">{t.type === "income" ? "Khoản thu" : "Khoản chi"}</div></td><td><span className="category-chip">{t.category}</span></td><td><span className={`type-chip ${t.type}`}>{t.type === "income" ? "Thu nhập" : "Chi tiêu"}</span></td><td className={`text-right amount-cell ${t.type}`}>{t.type === "income" ? "+" : "−"}{money(t.amount)}</td><td><div className="row-actions"><button title="Chỉnh sửa" onClick={() => setModal({ ...t })}><Pencil size={15} /></button><button title="Xóa" onClick={() => removeTransaction(t)} disabled={busy}><Trash2 size={15} /></button></div></td></tr>)}</tbody>
+          <tbody>{filteredTransactions.map(t => <tr key={t.id}><td className="date-cell">{formatDate(t.date)}</td><td className="description-cell"><div className="transaction-name">{t.note || t.category}</div><div className="transaction-sub">{t.type === "income" ? "Khoản thu" : "Khoản chi"}</div></td><td className="category-cell"><span className="category-chip">{t.category}</span></td><td className="type-cell"><span className={`type-chip ${t.type}`}>{t.type === "income" ? "Thu nhập" : "Chi tiêu"}</span></td><td className={`text-right amount-cell ${t.type}`}>{t.type === "income" ? "+" : "−"}{money(t.amount)}</td><td className="actions-cell"><div className="row-actions"><button title="Chỉnh sửa" aria-label={`Chỉnh sửa ${t.note || t.category}`} disabled={busy || loading} onClick={() => { setError(""); setModal({ ...t }); }}><Pencil size={18} /></button><button title="Xóa" aria-label={`Xóa ${t.note || t.category}`} onClick={() => removeTransaction(t)} disabled={busy || loading}><Trash2 size={18} /></button></div></td></tr>)}</tbody>
         </table>
         {loading ? <div className="empty-state"><LoaderCircle className="spin" size={20} /> Đang tải dữ liệu từ Google Sheets...</div> : !filteredTransactions.length ? <div className="empty-state"><Wallet size={24} /><strong>Chưa có giao dịch</strong><span>Thử đổi khoảng thời gian hoặc thêm giao dịch mới.</span></div> : null}
       </div>
     </section>
     <footer><span>Personal Expense Tracker · React + Vite</span><span><Cloud size={13} /> Dữ liệu lưu trên Google Sheets</span></footer>
-    {modal && <TransactionModal initial={modal} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy} />}
+    {modal && <TransactionModal initial={modal} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy} error={error} />}
   </div>;
 }
 
 
+function GoogleSignIn({ onCredential, disabled }) {
+  const target = useRef(null);
+  const callback = useRef(onCredential);
+  callback.current = onCredential;
+  const [error, setError] = useState("");
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  useEffect(() => {
+    if (!clientId) return;
+    let active = true;
+    loadGoogleIdentity().then(google => {
+      if (!active) return;
+      google.accounts.id.initialize({ client_id: clientId, callback: data => callback.current(data.credential), auto_select: false });
+      google.accounts.id.renderButton(target.current, { theme: "outline", size: "large", text: "continue_with", locale: "vi", width: Math.min(320, target.current.clientWidth) });
+    }).catch(err => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [clientId]);
+  if (!clientId) return null;
+  return <div className="google-signin" inert={disabled ? "" : undefined} aria-busy={disabled}>
+    <div ref={target} />
+    {error && <p role="alert" className="auth-help">{error}</p>}
+    <div className="auth-divider">hoặc dùng email</div>
+  </div>;
+}
+
 function AuthScreen({ onDone }) {
-  const [mode, setMode] = useState("login");
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("reset") || "");
+  const [mode, setMode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has("reset") ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const inFlight = useRef(false);
+  useEffect(() => {
+    if (window.location.hash.startsWith("#reset=")) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
+  const changeMode = next => { setMode(next); setError(""); setNotice(""); setPassword(""); setConfirmation(""); };
+  const googleLogin = async credential => {
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setError("");
+    try { const data = await loginWithGoogle(credential); onDone(data.email); }
+    catch (err) { setError(err.message); }
+    finally { inFlight.current = false; setBusy(false); }
+  };
   const submit = async e => {
     e.preventDefault();
-    setBusy(true); setError("");
+    if (inFlight.current) return;
+    if (mode === "reset" && password !== confirmation) { setError("Mật khẩu nhập lại chưa khớp."); return; }
+    inFlight.current = true;
+    setBusy(true); setError(""); setNotice("");
     try {
-      const data = await (mode === "login" ? login : register)(email, password);
-      onDone(data.email);
+      if (mode === "forgot") {
+        const data = await requestPasswordReset(email);
+        setNotice(data.message);
+      } else if (mode === "reset") {
+        const data = await resetPassword(resetToken, password);
+        logout(); setResetToken(""); changeMode("login"); setNotice(data.message);
+      } else {
+        const data = await (mode === "login" ? login : register)(email, password);
+        onDone(data.email);
+      }
     } catch (err) {
       setError(err.message || "Có lỗi xảy ra.");
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   };
   return <div className="auth-wrap">
     <form className="auth-card" onSubmit={submit}>
       <div className="brand-mark"><Wallet size={22} /></div>
-      <h1>{mode === "login" ? "Đăng nhập" : "Đăng ký"}</h1>
+      <h1>{{ login: "Đăng nhập", register: "Đăng ký", forgot: "Quên mật khẩu", reset: "Đặt lại mật khẩu" }[mode]}</h1>
       <p className="subtitle">Quản lý thu chi cá nhân</p>
-      {error && <div className="alert alert-error"><span>{error}</span></div>}
-      <label>Email<input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} /></label>
-      <label>Mật khẩu<input type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} /></label>
-      <button className="btn btn-primary" disabled={busy}>{busy ? "Đang xử lý..." : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}</button>
-      <button type="button" className="link-button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
-        {mode === "login" ? "Chưa có tài khoản? Đăng ký" : "Đã có tài khoản? Đăng nhập"}
+      {error && <div className="alert alert-error" role="alert"><span>{error}</span></div>}
+      {notice && <div className="alert alert-success" role="status">{notice}</div>}
+      {(mode === "login" || mode === "register") && <GoogleSignIn onCredential={googleLogin} disabled={busy} />}
+      {mode === "forgot" && <p className="auth-help">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>}
+      {mode !== "reset" && <label>Email<input type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} disabled={busy} value={email} onChange={e => setEmail(e.target.value)} /></label>}
+      {mode !== "forgot" && <label>{mode === "reset" ? "Mật khẩu mới" : "Mật khẩu"}<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={6} maxLength={100} disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>}
+      {mode === "reset" && <label>Nhập lại mật khẩu mới<input type="password" autoComplete="new-password" required minLength={6} maxLength={100} disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>}
+      <button className="btn btn-primary" disabled={busy}>{busy ? "Đang xử lý..." : { login: "Đăng nhập", register: "Tạo tài khoản", forgot: "Gửi liên kết đặt lại", reset: "Lưu mật khẩu mới" }[mode]}</button>
+      {mode === "login" && <button type="button" className="link-button" disabled={busy} onClick={() => changeMode("forgot")}>Quên mật khẩu?</button>}
+      <button type="button" className="link-button" disabled={busy} onClick={() => changeMode(mode === "login" ? "register" : "login")}>
+        {mode === "login" ? "Chưa có tài khoản? Đăng ký" : "Quay lại đăng nhập"}
       </button>
     </form>
   </div>;
 }
 
 export default function App() {
-  const [email, setEmail] = useState(() => getSession()?.email || "");
+  const [email, setEmail] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has("reset") ? "" : getSession()?.email || "");
   const handleLogout = useCallback(() => { logout(); setEmail(""); }, []);
   if (!email) return <AuthScreen onDone={setEmail} />;
   return <Tracker email={email} onLogout={handleLogout} />;

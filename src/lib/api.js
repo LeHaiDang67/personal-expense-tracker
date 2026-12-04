@@ -68,20 +68,24 @@ function jsonp(params) {
 /**
  * Writes use a simple text/plain POST in no-cors mode to avoid preflight.
  * Apps Script ContentService responses are opaque cross-origin responses.
- * We therefore re-read the sheet after posting to confirm the resulting state.
+ * A small JSONP receipt confirms the write, without downloading the entire sheet.
  */
 async function post(payload) {
   ensureConfig();
+  const requestId = crypto.randomUUID();
   await fetch(SCRIPT_URL, {
     method: "POST",
     mode: "no-cors",
     redirect: "follow",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ ...payload, token: API_TOKEN, session: sessionToken() })
+    body: JSON.stringify({ ...payload, requestId, token: API_TOKEN, session: sessionToken() })
   });
-  // Allow Apps Script to finish the spreadsheet write before the next JSONP read.
-  await new Promise(resolve => setTimeout(resolve, 900));
-  return getTransactions();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const receipt = await jsonp({ action: "receipt", token: API_TOKEN, requestId });
+    if (!receipt.pending) return receipt.result;
+    await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+  }
+  throw new Error("Chưa nhận được xác nhận từ máy chủ. Hãy làm mới để kiểm tra trước khi thử lại.");
 }
 
 export async function getTransactions() {
@@ -109,14 +113,23 @@ export async function getHealth() {
 
 export async function login(email, password) {
   ensureConfig();
-  const data = await jsonp({ action: "login", token: API_TOKEN, email, password });
+  const data = await post({ action: "login", email, password });
   saveSession(data);
   return data;
 }
 
 export async function register(email, password) {
   ensureConfig();
-  const data = await jsonp({ action: "register", token: API_TOKEN, email, password });
+  const data = await post({ action: "register", email, password });
   saveSession(data);
   return data;
 }
+
+export async function loginWithGoogle(credential) {
+  const data = await post({ action: "googleLogin", credential });
+  saveSession(data);
+  return data;
+}
+
+export const requestPasswordReset = email => post({ action: "forgotPassword", email });
+export const resetPassword = (resetToken, password) => post({ action: "resetPassword", resetToken, password });
