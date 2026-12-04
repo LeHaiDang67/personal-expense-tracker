@@ -1,15 +1,26 @@
 const SCRIPT_URL = import.meta.env.VITE_GOOGLE_SCRIPT_URL;
 const API_TOKEN = import.meta.env.VITE_API_TOKEN;
-const SESSION_KEY = "expense_session_v3";
+let currentSession = null;
+
+// Remove credentials persisted by older versions. New sessions live in memory
+// only, so a page reload requires signing in again.
+try { localStorage.removeItem("expense_session_v3"); } catch { /* unavailable storage */ }
 
 export function getSession() {
-  try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch { return null; }
+  if (currentSession?.expiresAt && currentSession.expiresAt <= Date.now()) currentSession = null;
+  return currentSession;
 }
 function saveSession(data) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ session: data.session, email: data.email }));
+  currentSession = { session: data.session, email: data.email, expiresAt: data.expiresAt };
 }
-export function logout() {
-  try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+export function clearSession() { currentSession = null; }
+
+export async function logout() {
+  if (getSession()) {
+    try { await post({ action: "logout" }); }
+    catch (error) { if (error.code !== "UNAUTH") throw error; }
+  }
+  clearSession();
 }
 const sessionToken = () => getSession()?.session || "";
 
@@ -118,12 +129,8 @@ export async function login(email, password) {
   return data;
 }
 
-export async function register(email, password) {
-  ensureConfig();
-  const data = await post({ action: "register", email, password });
-  saveSession(data);
-  return data;
-}
+export async function register(email) { return post({ action: "register", email }); }
+export async function verifyEmail(verifyToken, password) { return post({ action: "verifyEmail", verifyToken, password }); }
 
 export async function loginWithGoogle(credential) {
   const data = await post({ action: "googleLogin", credential });

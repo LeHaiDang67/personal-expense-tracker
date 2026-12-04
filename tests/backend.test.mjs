@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
-import { backend } from "./helpers/backend.mjs";
+import { backend, verifiedAccount } from "./helpers/backend.mjs";
 
 const transaction = () => ({ clientId: randomUUID(), date: "2026-12-04", type: "expense", amount: 35000, category: "Ăn uống", note: "Ăn trưa" });
-const account = (app, email = "test@example.com") => app.post({ action: "register", email, password: "test-password" }).result;
+const account = (app, email = "test@example.com") => verifiedAccount(app, email);
 
 test("write receipt confirms a transaction; retry uses the same ID; owners are isolated", () => {
   const app = backend(), user = account(app), other = account(app, "other@example.com"), tx = transaction();
@@ -39,12 +39,14 @@ test("public API token cannot forge a session; login no longer accepts GET passw
   const forged = body + "." + createHmac("sha256", app.token).update(body).digest("hex");
   assert.equal(JSON.parse(app.get({ action: "list", session: forged })).code, "UNAUTH");
   assert.equal(JSON.parse(app.get({ action: "login", email: "test@example.com", password: "test-password" })).ok, false);
-  assert.equal(app.post({ action: "login", email: "test@example.com", password: "test-password" }).ok, true);
+  assert.equal(app.post({ action: "login", email: "test@example.com", password: "test-password-strong" }).ok, true);
 });
 
 test("reset is single-use, throttled, expires and revokes previous sessions", () => {
   const app = backend(), user = account(app);
   app.properties.set("APP_URL", "https://expenses.example.com/");
+  app.mail.length = 0;
+  app.advance(61000);
   const forgot = email => app.post({ action: "forgotPassword", email });
   const known = forgot("test@example.com"), unknown = forgot("missing@example.com");
   assert.deepEqual(known, unknown);
@@ -52,11 +54,11 @@ test("reset is single-use, throttled, expires and revokes previous sessions", ()
   assert.equal(app.mail.length, 1);
   const resetToken = app.mail[0].body.match(/#reset=([\w-]+)/)[1];
   assert.notEqual(app.sheets.get("Users").rows[1][7], resetToken);
-  assert.equal(app.post({ action: "resetPassword", resetToken, password: "new-password" }).ok, true);
+  assert.equal(app.post({ action: "resetPassword", resetToken, password: "new-password-strong" }).ok, true);
   assert.equal(app.post({ action: "resetPassword", resetToken, password: "another-password" }).ok, false);
   assert.equal(JSON.parse(app.get({ action: "list", session: user.session })).code, "UNAUTH");
-  assert.equal(app.post({ action: "login", email: user.email, password: "test-password" }).ok, false);
-  assert.equal(app.post({ action: "login", email: user.email, password: "new-password" }).ok, true);
+  assert.equal(app.post({ action: "login", email: user.email, password: "test-password-strong" }).ok, false);
+  assert.equal(app.post({ action: "login", email: user.email, password: "new-password-strong" }).ok, true);
   app.sheets.get("Users").rows[1][9] = 0;
   forgot(user.email);
   const expired = app.mail[1].body.match(/#reset=([\w-]+)/)[1];
@@ -67,12 +69,15 @@ test("reset is single-use, throttled, expires and revokes previous sessions", ()
 test("reset links support local development while rejecting remote HTTP and malformed URLs", () => {
   for (const url of ["http://localhost:5173/", "http://127.0.0.1:5174/", "https://expenses.example.com/tracker/"]) {
     const app = backend(), user = account(app);
+    app.mail.length = 0;
+    app.advance(61000);
     app.properties.set("APP_URL", url);
     assert.equal(app.post({ action: "forgotPassword", email: user.email }).ok, true);
     assert.ok(app.mail[0].body.includes(url + "#reset="));
   }
   for (const url of ["", "http://expenses.example.com/", "http://localhost.evil.example:5173/", "http://localhost:5173/?a=1", "https://expenses.example.com/#reset=old"]) {
     const app = backend(), user = account(app);
+    app.mail.length = 0;
     app.properties.set("APP_URL", url);
     assert.equal(app.post({ action: "forgotPassword", email: user.email }).ok, false);
     assert.equal(app.mail.length, 0);

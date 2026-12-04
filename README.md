@@ -1,4 +1,4 @@
-# Personal Expense Tracker v3
+# Personal Expense Tracker v4
 
 Ứng dụng quản lý thu chi cá nhân: **ReactJS + Vite + Google Apps Script + Google Sheets**.
 
@@ -18,17 +18,18 @@
    `https://docs.google.com/spreadsheets/d/SPREADSHEET_ID/edit`
 
 4. Mở **Extensions → Apps Script**.
-5. Xóa nội dung mẫu và dán toàn bộ nội dung file `google-apps-script/Code.gs`.
+5. Thêm đủ ba file Code.gs, Security.gs và Bcrypt.gs từ thư mục google-apps-script.
 6. Trong đầu file, thay:
    - `SPREADSHEET_ID`: ID spreadsheet vừa copy.
    - `API_TOKEN`: tự tạo một chuỗi dài, ví dụ chuỗi ngẫu nhiên 32–64 ký tự.
 7. Chọn hàm `setupSheets` ở thanh công cụ và bấm **Run**.
 8. Cấp quyền cho Apps Script truy cập Google Sheets.
-9. Quay lại spreadsheet, kiểm tra có hai tab:
+9. Quay lại spreadsheet, kiểm tra có các tab:
    - `Transactions`
    - `Categories`
+   - `Users`
 
-`Transactions` có các cột: `id`, `date`, `type`, `amount`, `category`, `note`, `createdAt`, `updatedAt`.
+`Transactions` có các cột: `id`, `date`, `type`, `amount`, `category`, `note`, `createdAt`, `updatedAt`, `userId`.
 
 ## 3. Deploy Google Apps Script thành API
 
@@ -76,26 +77,92 @@ npm run preview
 
 File production nằm trong thư mục `dist/`. Có thể deploy thư mục này lên Vercel, Netlify, Cloudflare Pages hoặc static hosting khác. Khi deploy, khai báo hai biến môi trường `VITE_GOOGLE_SCRIPT_URL` và `VITE_API_TOKEN` trong phần Environment Variables của hosting, sau đó build lại.
 
-## 4b. Nâng cấp tài khoản, Google và quên mật khẩu
+## 4b. Cập nhật bảo mật v4 cho web đang dùng
 
-Các thay đổi frontend và Apps Script phải được triển khai cùng nhau. Sao lưu spreadsheet trước khi nâng cấp.
+Frontend và Apps Script cần được nâng cấp đồng bộ. Mã trên máy chưa tự cập nhật mã đang chạy trên Google. Chỉ Save, commit hoặc push Code.gs không cập nhật deployment Apps Script.
 
-1. Dán bản `google-apps-script/Code.gs` mới vào dự án Apps Script đang dùng, giữ nguyên `SPREADSHEET_ID` và `API_TOKEN` của bạn.
-2. Trong **Project Settings → Script Properties**, thêm:
-   - `APP_URL`: địa chỉ HTTPS của web frontend, ví dụ `https://thu-chi.example.com/`. Khi thử local có thể dùng `http://localhost:5173/` hoặc `http://127.0.0.1:5173/` (đúng cổng đang chạy). Giữ cả đường dẫn con nếu có; không chứa query hoặc fragment. Đây là địa chỉ mở từ email đặt lại mật khẩu. Khi dùng URL local, mở liên kết trên cùng máy đang chạy Vite. Một dự án Apps Script dùng chung một `APP_URL` cho mọi người dùng; dùng dự án thử riêng hoặc đổi lại URL production sau khi thử.
-   - `GOOGLE_CLIENT_ID`: OAuth client ID loại **Web application** nếu muốn bật đăng nhập Google.
-3. Chạy lại `setupSheets()` và cấp các quyền được yêu cầu, gồm gửi email và truy cập dịch vụ Google. Hàm không gửi email; chỉ kiểm tra hạn mức. Hàm giữ dữ liệu hiện có, bổ sung các cột `googleSub`, `authVersion`, `resetHash`, `resetExpires`, `resetSent` vào cuối tab `Users` và tự tạo `SESSION_SECRET` riêng trên máy chủ. Không đưa khóa này vào frontend và không đổi/xóa khóa sau mỗi lần deploy.
-4. Deploy **New version** cho Apps Script, giữ URL `/exec` hiện có.
-5. Thêm `VITE_GOOGLE_CLIENT_ID` vào môi trường build frontend, cùng giá trị `GOOGLE_CLIENT_ID` trên máy chủ. Build và triển khai lại frontend. Tải lại trang trên iPhone; người dùng cần đăng nhập lại một lần vì định dạng phiên cũ đã thay đổi.
+### Bước 1 — Sao lưu và chuẩn bị
 
-Để lấy client ID, tạo OAuth client loại **Web application** trong Google Cloud / Google Auth Platform. Khai báo **Authorized JavaScript origins** gồm domain thực của frontend (và `http://localhost:5173` khi phát triển). Cấu hình màn hình consent và test users nếu ứng dụng còn ở chế độ thử nghiệm. Xem [hướng dẫn chính thức của Google](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+- Tạo bản sao spreadsheet và lưu mã Apps Script hiện tại để đối chiếu. Không chuyển ứng dụng sang sheet sao lưu.
+- Giữ Google Sheets ở quyền chia sẻ Restricted; không công khai các tab Users/Transactions.
+- Chọn thời điểm tạm ngừng sử dụng web trong lúc đổi phiên bản.
 
-- Khi `VITE_GOOGLE_CLIENT_ID` chưa có, nút Google được ẩn; đăng nhập email/mật khẩu vẫn dùng được.
-- Google hỗ trợ Gmail và Google Workspace. Tài khoản có email trùng được liên kết với cùng `userId`, giữ nguyên giao dịch. Máy chủ kiểm tra token, audience, issuer, expiry và email đã xác minh; `googleSub` lưu định danh Google ổn định.
-- **Quên mật khẩu** gửi liên kết qua `MailApp`, hết hạn sau 15 phút, dùng một lần. Cùng một tài khoản chỉ được gửi lại sau ít nhất 60 giây. Chỉ lưu hash của token trên sheet. Đổi mật khẩu thành công sẽ hủy các phiên cũ; người dùng đăng nhập lại bằng mật khẩu mới. Giới hạn gửi mail tùy hạn mức tài khoản Apps Script.
-- Đăng ký và đăng nhập email dùng mật khẩu 6–100 ký tự; mật khẩu được hash + salt. Phiên lưu trong `localStorage`, hiệu lực tối đa 365 ngày.
-- Mật khẩu và Google credential đi trong POST, không còn đưa vào URL JSONP.
-- **Nâng cấp từ v2:** giao dịch cũ chưa có `userId` cần được gán đúng `id` người dùng trong tab `Users`.
+### Bước 2 — Cập nhật đủ ba file Apps Script
+
+Trong dự án mở từ sheet gốc, thay nội dung Code.gs và tạo thêm hai file Script tên Security và Bcrypt (trình chỉnh sửa tự thêm đuôi .gs):
+
+| File trên máy | File trên Apps Script |
+|---|---|
+| google-apps-script/Code.gs | Code.gs |
+| google-apps-script/Security.gs | Security.gs |
+| google-apps-script/Bcrypt.gs | Bcrypt.gs |
+
+Copy toàn bộ từng file; không dán nối mã mới vào mã cũ. Giữ SPREADSHEET_ID và API_TOKEN đúng cấu hình hiện có. Bcrypt.gs đã được tạo sẵn từ bcryptjs 3.0.3, có giấy phép BSD-3-Clause; không cần thêm thư viện ngoài trong giao diện Apps Script.
+
+### Bước 3 — Kiểm tra Script Properties
+
+Trong Project Settings → Script Properties:
+
+| Property | Giá trị |
+|---|---|
+| APP_URL | https://personal-expense-tracker-delta-ebon.vercel.app/ |
+| GOOGLE_CLIENT_ID | OAuth client ID của bạn, loại Web application |
+| SESSION_SECRET | Giữ giá trị máy chủ đang có; không đưa sang Vercel |
+| ALLOW_REGISTRATION | Tùy chọn: false để đóng đăng ký mới; mặc định cho phép đăng ký có xác minh |
+
+Mặc định mọi người có thể đăng ký bằng email và xác minh quyền sở hữu trước khi đặt mật khẩu. Mỗi tài khoản chỉ xem/sửa giao dịch của mình. Nếu muốn đóng đăng ký, đặt ALLOW_REGISTRATION=false; tài khoản cũ vẫn có thể đăng nhập và dùng Quên mật khẩu. Không còn cấu hình giới hạn theo danh sách email.
+
+Khi thử local, APP_URL có thể là http://localhost:5173/ hoặc http://127.0.0.1:5173/ (đúng cổng đang chạy). Mở email trên cùng máy đang chạy Vite. Một dự án Apps Script dùng chung một APP_URL cho mọi người; ưu tiên dự án thử riêng, hoặc đổi lại URL production sau khi thử. URL không chứa query hoặc fragment.
+
+### Bước 4 — Chạy nâng cấp và kiểm tra trên Google
+
+1. Save cả ba file, chọn setupSheets rồi Run và cấp quyền cần thiết.
+2. Hàm giữ nguyên ID người dùng/giao dịch, thêm các cột emailVerifiedAt, passwordScheme, tokenPurpose ở cuối tab Users.
+3. Nếu phát hiện công thức trong ba tab của ứng dụng, hàm thay công thức bằng văn bản bắt đầu bằng [Công thức đã bị chặn], giữ lại nội dung công thức để kiểm tra. Không giữ kết quả đã tính của công thức, vì kết quả có thể là dữ liệu bị đọc trái phép. Nên kiểm tra các ô được đánh dấu sau nâng cấp.
+4. Script Property SECURITY_SCHEMA được đặt tự động thành 4 khi nâng cấp hoàn tất. Không tự đặt giá trị này để bỏ qua bước kiểm tra.
+5. Chạy securitySelfTest. Xem Execution log có passed: true, bcryptCost: 12 và elapsedMs. Hàm không gửi email và không thay đổi dòng dữ liệu. Đây là bước kiểm tra thư viện trên V8 của Apps Script thật; kiểm thử local không thay thế được bước này.
+
+Nếu self-test thất bại, chưa triển khai. Nếu thời gian chạy quá chậm dẫn đến timeout đăng nhập, cần đánh giá môi trường thực trước khi mở lại web; không bỏ kiểm tra mật khẩu để né timeout.
+
+### Bước 5 — Phát hành Apps Script và đóng các endpoint cũ
+
+- Deploy → Manage deployments → chọn deployment đang dùng → Edit → New version → Deploy. Giữ URL /exec hiện tại; Execute as: Me, Who has access: Anyone.
+- Kiểm tra mọi deployment khác trong cùng dự án. Archive các deployment Web app cũ không còn dùng; không archive deployment vừa cập nhật. Một URL cũ còn chạy mã dễ tổn thương vẫn có thể truy cập cùng spreadsheet và bỏ qua bản vá mới.
+- Không khôi phục mã API cũ để xử lý lỗi đăng nhập sau nâng cấp. Mật khẩu/phiên cũ bị chặn là hành vi có chủ đích.
+
+### Bước 6 — Cập nhật Vercel
+
+1. Trên máy chạy npm ci, npm test, npm run build.
+2. Vercel cần giữ ba biến Production: VITE_GOOGLE_SCRIPT_URL (URL /exec mới nhất), VITE_API_TOKEN (trùng Code.gs), VITE_GOOGLE_CLIENT_ID (trùng GOOGLE_CLIENT_ID trên máy chủ).
+3. Đưa các thay đổi mã nguồn lên nhánh Production của repository liên kết với Vercel; đợi deployment mới Ready. Nếu chỉ đổi biến môi trường, redeploy deployment chứa mã v4.
+4. Giữ nguyên domain hiện tại. Không đưa SESSION_SECRET vào frontend.
+
+### Bước 7 — Kiểm tra sau triển khai
+
+- Mọi phiên trước v4 bị từ chối. Tài khoản email cũ chưa xác minh cần dùng Xác minh email hoặc Quên mật khẩu, mở liên kết và tự đặt mật khẩu mới. Mật khẩu tối thiểu 12 ký tự và không quá 72 byte UTF-8; bcrypt cost 12. Giao dịch giữ nguyên theo userId.
+- Đăng ký mới chỉ gửi liên kết, không nhận/lưu mật khẩu từ người đăng ký trước khi xác minh email. Liên kết xác minh và reset khác mục đích, hết hạn sau 15 phút và dùng một lần. Link từ bản trước cần yêu cầu lại.
+- Google vẫn hỗ trợ Gmail/Workspace. Khi nhận quyền sở hữu tài khoản cũ chưa xác minh, máy chủ xóa mật khẩu chưa tin cậy, thu hồi phiên cũ và token email cũ, giữ userId. Chỉ mật khẩu đã được chủ email xác minh theo v4 mới được giữ khi liên kết Google.
+- Thử thêm/sửa/xóa giao dịch hợp lệ; nội dung bắt đầu bằng công thức phải bị chặn mà không thay đổi dữ liệu.
+- Đăng xuất thu hồi mọi phiên của tài khoản trên máy chủ, kể cả bản sao token; nếu mất mạng phải thử lại để hoàn tất thu hồi.
+- Phiên mới tối đa 8 giờ, chỉ nằm trong bộ nhớ tab. Tải lại/đóng trang cần đăng nhập lại. Phiên v3 từng lưu trong localStorage được xóa khỏi trình duyệt.
+
+### Giới hạn chống lạm dụng
+
+Counter lưu trong Script Properties và kiểm tra dưới script lock, không phụ thuộc cache có thể bị thu hồi. Các giới hạn hiện tại dành cho ứng dụng cá nhân:
+
+| Hoạt động | Giới hạn |
+|---|---|
+| POST toàn ứng dụng | 120/phút |
+| Các thao tác xác thực toàn ứng dụng | 60/15 phút |
+| Đăng nhập một email | 8/15 phút, tính cả thử thành công |
+| Đăng ký hoặc quên mật khẩu một email | 3/giờ cho mỗi loại, gửi lại tối thiểu 60 giây |
+| Tạo người dùng mới, gồm Google | 10/giờ toàn ứng dụng |
+| Đăng nhập Google | 30/15 phút toàn ứng dụng |
+| Gửi email xác minh + reset | 20/giờ, 80/24 giờ toàn ứng dụng, còn phụ thuộc quota Google |
+
+Hết giới hạn cần chờ cửa sổ thời gian tương ứng. Không xóa counters để mở lại một ứng dụng đang bị tấn công; có thể tạm đóng đăng ký bằng ALLOW_REGISTRATION=false. Các giới hạn chung cũng có thể làm người dùng hợp lệ phải chờ khi bị lạm dụng.
+
+Cấu hình OAuth giữ như trước: thêm origin thật vào Authorized JavaScript origins; nếu thử localhost, thêm http://localhost và http://localhost:5173. Khi VITE_GOOGLE_CLIENT_ID trống thì ẩn nút Google. Xem [thiết lập Google Identity Services](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
 
 ## 5. Chức năng
 
@@ -107,7 +174,7 @@ Các thay đổi frontend và Apps Script phải được triển khai cùng nha
 - Phân tích chi tiêu theo danh mục.
 - Tìm kiếm giao dịch và lọc loại giao dịch.
 - Export Excel gồm hai sheet: `Giao dịch` và `Tổng quan`.
-- Đăng ký, đăng nhập email hoặc Google, đặt lại mật khẩu qua email, đăng xuất; dữ liệu tách riêng theo tài khoản.
+- Đăng ký có xác minh email, đăng nhập email hoặc Google, đặt lại mật khẩu qua email, đăng xuất và thu hồi phiên; dữ liệu tách riêng theo tài khoản.
 - Giao dịch dạng thẻ trên điện thoại, nút cảm ứng tối thiểu 44 px, ô nhập 16 px tránh Safari tự phóng to; modal cuộn theo chiều cao màn hình và hỗ trợ safe area.
 - Dữ liệu đồng bộ qua Google Sheets.
 
@@ -121,7 +188,7 @@ Apps Script ContentService có giới hạn CORS/redirect khi được gọi t�
 
 **API token được nhúng vào frontend khi build Vite nên người xem source/bundle có thể đọc được.** Token này chỉ ngăn truy cập ngẫu nhiên. Phiên người dùng được ký bằng `SESSION_SECRET` riêng trong Script Properties; không dùng API token công khai làm khóa ký như bản cũ. API token không cho phép tự tạo phiên hợp lệ.
 
-Kiến trúc vẫn dành cho ứng dụng cá nhân: JSONP thực thi mã từ Apps Script, phiên lưu trong localStorage, hash mật khẩu hiện có chưa phải thuật toán chuẩn hiện đại, và độ trễ Apps Script/Sheets vẫn phụ thuộc Google. Google token được xác minh qua `tokeninfo`, phù hợp bản triển khai nhỏ; Google khuyến nghị thư viện xác minh JWT phía backend cho production ([tài liệu xác minh ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Khi mở rộng hoặc lưu dữ liệu nhạy cảm, nên chuyển xác thực sang dịch vụ chuyên dụng và dùng backend HTTPS/CORS chuẩn, thay vì coi bản nâng cấp này là một hệ thống đã được kiểm toán bảo mật.
+Kiến trúc vẫn dành cho ứng dụng cá nhân: JSONP thực thi mã từ Apps Script và bearer token vẫn có thể được JavaScript trong trang truy cập. Phiên chỉ giữ trong bộ nhớ giúp tránh lưu bền vững, nhưng không thay thế được cookie HttpOnly và backend HTTPS/CORS chuẩn. XSS đang hoạt động hoặc script bên thứ ba bị xâm nhập vẫn có thể đánh cắp phiên. Độ trễ và quota Apps Script/Sheets vẫn phụ thuộc Google; giới hạn trong ứng dụng không chặn được tấn công làm cạn quota ngay ở hạ tầng Google. Google token được xác minh qua `tokeninfo`, phù hợp bản triển khai nhỏ; Google khuyến nghị thư viện xác minh JWT phía backend cho production ([tài liệu xác minh ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Khi mở rộng hoặc lưu dữ liệu nhạy cảm, nên chuyển xác thực sang dịch vụ chuyên dụng và dùng backend HTTPS/CORS chuẩn, thay vì coi bản nâng cấp này là một hệ thống đã được kiểm toán bảo mật.
 
 ## 7. Sao lưu
 
@@ -133,9 +200,11 @@ Google Sheets là nơi lưu dữ liệu chính. Bạn có thể:
 ## 8. Cấu trúc dự án
 
 ```text
-personal-expense-tracker-v3/
+personal-expense-tracker/
 ├── google-apps-script/
-│   └── Code.gs
+│   ├── Code.gs
+│   ├── Security.gs
+│   └── Bcrypt.gs
 ├── src/
 │   ├── lib/
 │   │   └── api.js
@@ -162,8 +231,10 @@ personal-expense-tracker-v3/
 
 ## 10. Kiểm tra thay đổi
 
-`npm test` chạy kiểm thử API và Apps Script bằng dịch vụ giả trong bộ nhớ, không truy cập spreadsheet thật hoặc gửi email. `npm run build` kiểm tra bản production.
+`npm test` chạy kiểm thử API, bảo mật, xuất Excel và Apps Script bằng dịch vụ giả trong bộ nhớ, không truy cập spreadsheet thật hoặc gửi email. `npm run build` kiểm tra bản production. `npm audit` kiểm tra các cảnh báo phụ thuộc đã công bố.
 
-Để xem giao diện bằng dữ liệu giả: chạy `node tests/mock-server.mjs`, rồi mở Vite ở một terminal khác với `VITE_GOOGLE_SCRIPT_URL=http://127.0.0.1:5180` và `VITE_API_TOKEN=local-test-token` (biến môi trường của tiến trình, không sửa `.env` production). Đăng nhập `demo@example.com` / `demo-password`. Dữ liệu chỉ tồn tại trong bộ nhớ và mất khi dừng máy chủ thử.
+Để xem giao diện bằng dữ liệu giả: chạy `node tests/mock-server.mjs`, rồi mở Vite ở một terminal khác với `VITE_GOOGLE_SCRIPT_URL=http://127.0.0.1:5180` và `VITE_API_TOKEN=local-test-token` (biến môi trường của tiến trình, không sửa `.env` production). Đăng nhập `demo@example.com` / `demo-password-strong`. Dữ liệu chỉ tồn tại trong bộ nhớ và mất khi dừng máy chủ thử.
 
-Đã kiểm tra giao diện ở độ rộng 320 px, 390 px và 1280 px bằng trình duyệt máy tính. Cần kiểm tra thêm Safari trên iPhone thật, đăng nhập Google thật và email reset sau khi triển khai cấu hình Google.
+Đã kiểm tra giao diện ở độ rộng 320 px, 390 px và 1280 px bằng trình duyệt máy tính. Cần chạy securitySelfTest trên Apps Script thật và kiểm tra Safari trên iPhone, Google thật, email xác minh/reset sau khi triển khai.
+
+Bcrypt.gs được đồng bộ bằng npm run vendor:bcrypt; kiểm tra nguồn ghim bằng node scripts/vendor-bcrypt.mjs --check. SheetJS đã cập nhật lên 0.20.3 từ [nguồn phân phối chính thức](https://docs.sheetjs.com/docs/getting-started/installation/nodejs/). Các kiểm thử dùng sheet giả có chặn đọc giá trị công thức; chúng không phải kiểm thử xâm nhập hạ tầng Google/Vercel.

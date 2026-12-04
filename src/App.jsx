@@ -10,7 +10,7 @@ import {
 import { loadGoogleIdentity } from "./lib/google";
 import {
   addTransaction, deleteTransaction, getTransactions, updateTransaction,
-  getSession, login, register, logout, loginWithGoogle, requestPasswordReset, resetPassword
+  getSession, login, register, logout, clearSession, verifyEmail, loginWithGoogle, requestPasswordReset, resetPassword
 } from "./lib/api";
 
 const EXPENSE_CATEGORIES = ["Ăn uống", "Di chuyển", "Mua sắm", "Nhà cửa", "Hóa đơn", "Sức khỏe", "Giải trí", "Giáo dục", "Khác"];
@@ -102,7 +102,7 @@ function TransactionModal({ initial, onClose, onSave, busy, error }) {
   </div>;
 }
 
-function Tracker({ email, onLogout }) {
+function Tracker({ email, onLogout, onSessionExpired }) {
   const [transactions, setTransactions] = useState([]);
   const [periodMode, setPeriodMode] = useState("month");
   const [month, setMonth] = useState(todayISO().slice(0, 7));
@@ -122,12 +122,12 @@ function Tracker({ email, onLogout }) {
       const rows = await getTransactions();
       setTransactions(rows.map(t => ({ ...t, amount: Number(t.amount), date: String(t.date).slice(0, 10) })));
     } catch (e) {
-      if (e.code === "UNAUTH") { onLogout(); return; }
+      if (e.code === "UNAUTH") { onSessionExpired(); return; }
       setError(e.message || "Không thể tải dữ liệu.");
     } finally {
       setLoading(false);
     }
-  }, [onLogout]);
+  }, [onSessionExpired]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -183,7 +183,7 @@ function Tracker({ email, onLogout }) {
       setNotice("Đã lưu giao dịch và đồng bộ Google Sheets.");
       setTimeout(() => setNotice(""), 3500);
     } catch (e) {
-      if (e.code === "UNAUTH") { onLogout(); return; }
+      if (e.code === "UNAUTH") { onSessionExpired(); return; }
       setError(e.message);
     } finally { setBusy(false); }
   };
@@ -197,9 +197,16 @@ function Tracker({ email, onLogout }) {
       setNotice("Đã xóa giao dịch.");
       setTimeout(() => setNotice(""), 3000);
     } catch (e) {
-      if (e.code === "UNAUTH") { onLogout(); return; }
+      if (e.code === "UNAUTH") { onSessionExpired(); return; }
       setError(`Không xác nhận được thao tác xóa: ${e.message}. Hãy tải lại dữ liệu để kiểm tra.`);
     } finally { setBusy(false); }
+  };
+
+  const signOut = async () => {
+    setBusy(true); setError("");
+    try { await onLogout(); }
+    catch { setError("Chưa thu hồi được phiên trên máy chủ. Kiểm tra kết nối rồi thử Đăng xuất lại."); }
+    finally { setBusy(false); }
   };
 
   const exportExcel = async () => {
@@ -228,7 +235,7 @@ function Tracker({ email, onLogout }) {
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><Wallet size={22} /></div><div><p className="eyebrow">PERSONAL FINANCE</p><h1>Quản lý thu chi</h1><p className="subtitle">Theo dõi dòng tiền của bạn mỗi ngày.</p></div></div>
-      <div className="top-actions"><div className="sync-status"><Cloud size={15} /> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading || busy}><RefreshCw size={15} className={loading ? "spin" : ""} /> Làm mới</button><button className="btn btn-primary" disabled={loading || busy} onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17} /> Thêm giao dịch</button><button className="btn btn-light" disabled={busy} onClick={onLogout}><LogOut size={15} /> Đăng xuất</button></div>
+      <div className="top-actions"><div className="sync-status"><Cloud size={15} /> {email}</div><button className="btn btn-light" onClick={() => refresh()} disabled={loading || busy}><RefreshCw size={15} className={loading ? "spin" : ""} /> Làm mới</button><button className="btn btn-primary" disabled={loading || busy} onClick={() => setModal({ ...createEmptyForm() })}><Plus size={17} /> Thêm giao dịch</button><button className="btn btn-light" title="Đăng xuất trên mọi thiết bị" disabled={busy} onClick={signOut}><LogOut size={15} /> Đăng xuất</button></div>
     </header>
 
     {error && <div className="alert alert-error"><CloudOff size={17} /><span>{error}</span><button onClick={() => setError("")}><X size={16} /></button></div>}
@@ -313,19 +320,20 @@ function GoogleSignIn({ onCredential, disabled }) {
 }
 
 function AuthScreen({ onDone }) {
-  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("reset") || "");
-  const [mode, setMode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has("reset") ? "reset" : "login");
+  const [resetToken, setResetToken] = useState(() => { const params = new URLSearchParams(window.location.hash.slice(1)); return params.get("reset") || params.get("verify") || ""; });
+  const [mode, setMode] = useState(() => { const params = new URLSearchParams(window.location.hash.slice(1)); return params.has("reset") ? "reset" : params.has("verify") ? "verify" : "login"; });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [needsVerification, setNeedsVerification] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
-    if (window.location.hash.startsWith("#reset=")) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (/^#(?:reset|verify)=/.test(window.location.hash)) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
-  const changeMode = next => { setMode(next); setError(""); setNotice(""); setPassword(""); setConfirmation(""); };
+  const changeMode = next => { setMode(next); setError(""); setNotice(""); setPassword(""); setConfirmation(""); setNeedsVerification(false); };
   const googleLogin = async credential => {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setError("");
@@ -336,37 +344,43 @@ function AuthScreen({ onDone }) {
   const submit = async e => {
     e.preventDefault();
     if (inFlight.current) return;
-    if (mode === "reset" && password !== confirmation) { setError("Mật khẩu nhập lại chưa khớp."); return; }
+    if (["reset", "verify"].includes(mode) && password !== confirmation) { setError("Mật khẩu nhập lại chưa khớp."); return; }
     inFlight.current = true;
     setBusy(true); setError(""); setNotice("");
     try {
       if (mode === "forgot") {
         const data = await requestPasswordReset(email);
         setNotice(data.message);
-      } else if (mode === "reset") {
-        const data = await resetPassword(resetToken, password);
-        logout(); setResetToken(""); changeMode("login"); setNotice(data.message);
+      } else if (["reset", "verify"].includes(mode)) {
+        const data = await (mode === "verify" ? verifyEmail : resetPassword)(resetToken, password);
+        clearSession(); setResetToken(""); changeMode("login"); setNotice(data.message);
+      } else if (mode === "register") {
+        const data = await register(email);
+        setNotice(data.message);
       } else {
-        const data = await (mode === "login" ? login : register)(email, password);
+        const data = await login(email, password);
         onDone(data.email);
       }
     } catch (err) {
       setError(err.message || "Có lỗi xảy ra.");
+      setNeedsVerification(err.code === "EMAIL_VERIFICATION_REQUIRED");
     } finally { inFlight.current = false; setBusy(false); }
   };
   return <div className="auth-wrap">
     <form className="auth-card" onSubmit={submit}>
       <div className="brand-mark"><Wallet size={22} /></div>
-      <h1>{{ login: "Đăng nhập", register: "Đăng ký", forgot: "Quên mật khẩu", reset: "Đặt lại mật khẩu" }[mode]}</h1>
+      <h1>{{ login: "Đăng nhập", register: "Xác minh email", forgot: "Quên mật khẩu", reset: "Đặt lại mật khẩu", verify: "Xác minh và đặt mật khẩu" }[mode]}</h1>
       <p className="subtitle">Quản lý thu chi cá nhân</p>
       {error && <div className="alert alert-error" role="alert"><span>{error}</span></div>}
       {notice && <div className="alert alert-success" role="status">{notice}</div>}
       {(mode === "login" || mode === "register") && <GoogleSignIn onCredential={googleLogin} disabled={busy} />}
       {mode === "forgot" && <p className="auth-help">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu.</p>}
-      {mode !== "reset" && <label>Email<input type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} disabled={busy} value={email} onChange={e => setEmail(e.target.value)} /></label>}
-      {mode !== "forgot" && <label>{mode === "reset" ? "Mật khẩu mới" : "Mật khẩu"}<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={6} maxLength={100} disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>}
-      {mode === "reset" && <label>Nhập lại mật khẩu mới<input type="password" autoComplete="new-password" required minLength={6} maxLength={100} disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>}
-      <button className="btn btn-primary" disabled={busy}>{busy ? "Đang xử lý..." : { login: "Đăng nhập", register: "Tạo tài khoản", forgot: "Gửi liên kết đặt lại", reset: "Lưu mật khẩu mới" }[mode]}</button>
+      {mode === "register" && <p className="auth-help">Chúng tôi sẽ gửi liên kết để bạn xác minh email và tự đặt mật khẩu. Tài khoản cũ vẫn giữ nguyên giao dịch sau khi xác minh.</p>}
+      {!["reset", "verify"].includes(mode) && <label>Email<input type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} disabled={busy} value={email} onChange={e => setEmail(e.target.value)} /></label>}
+      {["login", "reset", "verify"].includes(mode) && <label>{mode === "login" ? "Mật khẩu" : "Mật khẩu mới"}<input type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "login" ? 1 : 12} maxLength={100} disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>}
+      {["reset", "verify"].includes(mode) && <><p className="auth-help">Dùng ít nhất 12 ký tự, tối đa 72 byte UTF-8. Có thể dùng một cụm từ dài, riêng cho ứng dụng này.</p><label>Nhập lại mật khẩu mới<input type="password" autoComplete="new-password" required minLength={12} maxLength={100} disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label></>}
+      <button className="btn btn-primary" disabled={busy}>{busy ? "Đang xử lý..." : { login: "Đăng nhập", register: "Gửi liên kết xác minh", forgot: "Gửi liên kết đặt lại", reset: "Lưu mật khẩu mới", verify: "Xác minh và lưu mật khẩu" }[mode]}</button>
+      {needsVerification && <button type="button" className="link-button" disabled={busy} onClick={() => changeMode("register")}>Xác minh email</button>}
       {mode === "login" && <button type="button" className="link-button" disabled={busy} onClick={() => changeMode("forgot")}>Quên mật khẩu?</button>}
       <button type="button" className="link-button" disabled={busy} onClick={() => changeMode(mode === "login" ? "register" : "login")}>
         {mode === "login" ? "Chưa có tài khoản? Đăng ký" : "Quay lại đăng nhập"}
@@ -376,8 +390,9 @@ function AuthScreen({ onDone }) {
 }
 
 export default function App() {
-  const [email, setEmail] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has("reset") ? "" : getSession()?.email || "");
-  const handleLogout = useCallback(() => { logout(); setEmail(""); }, []);
+  const [email, setEmail] = useState(() => /^#(?:reset|verify)=/.test(window.location.hash) ? "" : getSession()?.email || "");
+  const handleLogout = useCallback(async () => { await logout(); setEmail(""); }, []);
+  const handleSessionExpired = useCallback(() => { clearSession(); setEmail(""); }, []);
   if (!email) return <AuthScreen onDone={setEmail} />;
-  return <Tracker email={email} onLogout={handleLogout} />;
+  return <Tracker email={email} onLogout={handleLogout} onSessionExpired={handleSessionExpired} />;
 }
