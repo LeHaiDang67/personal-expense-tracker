@@ -149,7 +149,10 @@ function doPost(e) {
       case "forgotPassword": result = forgotPassword_(payload.email); break;
       case "resetPassword": result = resetPassword_(payload.resetToken, payload.password); break;
       case "session": result = sessionInfo_(payload.session); break;
-      case "list": result = { transactions: listTransactions_(userFromSession_(payload.session)) }; break;
+      case "list": result = {
+        transactions: listTransactions_(userFromSession_(payload.session)),
+        categories: listCategories_()
+      }; break;
       case "health": result = { securityVersion: SECURITY_SCHEMA, cookieSessions: true }; break;
       default: {
         const userId = userFromSession_(payload.session);

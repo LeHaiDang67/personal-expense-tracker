@@ -9,12 +9,11 @@ import {
 } from "recharts";
 import { loadGoogleIdentity } from "./lib/google";
 import {
-  addTransaction, deleteTransaction, getTransactions, updateTransaction,
+  addTransaction, deleteTransaction, getDashboardData, updateTransaction,
   getSession, restoreSession, login, register, logout, clearSession, verifyEmail, loginWithGoogle, requestPasswordReset, resetPassword
 } from "./lib/api";
 
-const EXPENSE_CATEGORIES = ["Ăn uống", "Di chuyển", "Mua sắm", "Nhà cửa", "Hóa đơn", "Sức khỏe", "Giải trí", "Giáo dục", "Khác"];
-const INCOME_CATEGORIES = ["Lương", "Thưởng", "Đầu tư", "Thu nhập khác"];
+import { getCategoryOptions } from "./lib/categories";
 const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -36,7 +35,7 @@ const monthLabel = value => {
   const [y, m] = value.split("-");
   return `Tháng ${Number(m)}/${y}`;
 };
-const createEmptyForm = () => ({ type: "expense", amount: "", category: "Ăn uống", date: todayISO(), note: "" });
+const createEmptyForm = () => ({ type: "expense", amount: "", category: "", date: todayISO(), note: "" });
 
 function StatCard({ title, value, icon: Icon, tone, foot }) {
   return <article className={`stat-card ${tone}`}>
@@ -46,7 +45,7 @@ function StatCard({ title, value, icon: Icon, tone, foot }) {
   </article>;
 }
 
-function TransactionModal({ initial, onClose, onSave, busy, error }) {
+function TransactionModal({ initial, categoryRows, onClose, onSave, busy, error }) {
   const [form, setForm] = useState(initial || createEmptyForm());
   const [clientId] = useState(() => crypto.randomUUID());
   const dialog = useRef(null);
@@ -68,15 +67,17 @@ function TransactionModal({ initial, onClose, onSave, busy, error }) {
     document.addEventListener("keydown", keydown);
     return () => { document.body.style.overflow = overflow; document.removeEventListener("keydown", keydown); previous?.focus(); };
   }, []);
-  const categories = form.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const categories = useMemo(() => getCategoryOptions(categoryRows, form.type, initial), [categoryRows, form.type, initial]);
   useEffect(() => {
-    if (!categories.includes(form.category)) setForm(old => ({ ...old, category: categories[0] }));
-  }, [form.type]);
+    if (!categories.includes(form.category) && form.category !== (categories[0] || "")) {
+      setForm(old => ({ ...old, category: categories[0] || "" }));
+    }
+  }, [categories, form.category]);
   const set = (key, value) => setForm(old => ({ ...old, [key]: value }));
   const submit = e => {
     e.preventDefault();
     const amount = Number(form.amount);
-    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount <= 0 || !form.category) return;
     onSave({ ...form, clientId, amount: Math.round(amount), note: form.note.trim() });
   };
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
@@ -91,7 +92,7 @@ function TransactionModal({ initial, onClose, onSave, busy, error }) {
         </div>
         <label>Số tiền (VNĐ)<input inputMode="numeric" type="number" min="1" max="1000000000000" step="1" required placeholder="Ví dụ: 20000" value={form.amount} onChange={e => set("amount", e.target.value)} /></label>
         <div className="form-two">
-          <label>Danh mục<select value={form.category} onChange={e => set("category", e.target.value)}>{categories.map(c => <option key={c}>{c}</option>)}</select></label>
+          <label>Danh mục<select required value={form.category} onChange={e => set("category", e.target.value)}>{!categories.length && <option value="">Chưa có danh mục trong sheet Categories</option>}{categories.map(c => <option key={c}>{c}</option>)}</select></label>
           <label>Ngày<input type="date" required value={form.date} onChange={e => set("date", e.target.value)} /></label>
         </div>
         <label>Ghi chú<input maxLength="120" placeholder="Ví dụ: Ăn trưa, lương tháng..." value={form.note} onChange={e => set("note", e.target.value)} /></label>
@@ -104,6 +105,7 @@ function TransactionModal({ initial, onClose, onSave, busy, error }) {
 
 function Tracker({ email, onLogout, onSessionExpired }) {
   const [transactions, setTransactions] = useState([]);
+  const [categoryRows, setCategoryRows] = useState([]);
   const [periodMode, setPeriodMode] = useState("month");
   const [month, setMonth] = useState(todayISO().slice(0, 7));
   const [year, setYear] = useState(String(new Date().getFullYear()));
@@ -119,8 +121,9 @@ function Tracker({ email, onLogout, onSessionExpired }) {
     if (showLoader) setLoading(true);
     setError("");
     try {
-      const rows = await getTransactions();
+      const { transactions: rows, categories } = await getDashboardData();
       setTransactions(rows.map(t => ({ ...t, amount: Number(t.amount), date: String(t.date).slice(0, 10) })));
+      setCategoryRows(categories);
     } catch (e) {
       if (e.code === "UNAUTH") { onSessionExpired(); return; }
       setError(e.message || "Không thể tải dữ liệu.");
@@ -290,7 +293,7 @@ function Tracker({ email, onLogout, onSessionExpired }) {
       </div>
     </section>
     <footer><span>Personal Expense Tracker · React + Vite</span><span><Cloud size={13} /> Dữ liệu lưu trên Google Sheets</span></footer>
-    {modal && <TransactionModal initial={modal} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy} error={error} />}
+    {modal && <TransactionModal initial={modal} categoryRows={categoryRows} onClose={() => !busy && setModal(null)} onSave={saveTransaction} busy={busy} error={error} />}
   </div>;
 }
 

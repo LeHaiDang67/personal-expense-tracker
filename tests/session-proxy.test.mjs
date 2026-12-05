@@ -27,6 +27,26 @@ function fixture() {
 const login = (f, rememberMe = true) => f.request({ action: "login", email: "test@example.com", password: "test-password-strong", rememberMe });
 const cookieOf = response => response.headers["set-cookie"].split(";")[0];
 
+test("refresh through cookie proxy reads category additions and removals from the sheet", async () => {
+  const f = fixture(), cookie = cookieOf(await login(f));
+  const read = async () => {
+    const response = await f.request({ action: "list" }, { cookie });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.headers["cache-control"], /no-store/);
+    return response.data.result;
+  };
+  const before = await read();
+  const sheet = f.app.sheets.get("Categories");
+  sheet.appendRow(["expense", "Đổ xăng"]);
+  sheet.appendRow(["income", "Tiết kiệm"]);
+  const after = await read();
+  assert.equal(after.categories.length, before.categories.length + 2);
+  assert.deepEqual(after.categories.slice(-2), [{ type: "expense", name: "Đổ xăng" }, { type: "income", name: "Tiết kiệm" }]);
+  assert.deepEqual(after.transactions, []);
+  sheet.rows.pop();
+  assert.equal((await read()).categories.some(row => row.name === "Tiết kiệm"), false);
+});
+
 test("7-day HttpOnly cookie survives new requests; restoration never extends absolute expiry", async () => {
   const f = fixture(), response = await login(f), cookie = cookieOf(response);
   assert.equal(response.statusCode, 200);

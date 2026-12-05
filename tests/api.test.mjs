@@ -18,6 +18,17 @@ function api(responses) {
 }
 const metadata = () => ({ email: "demo@example.com", expiresAt: Date.now() + 604800000 });
 const ok = result => ({ ok: true, result });
+
+test("dashboard refresh fetches current transactions and sheet categories without caching", async () => {
+  const first = { transactions: [], categories: [{ type: "expense", name: "Đổ xăng" }] };
+  const updated = { transactions: [], categories: [...first.categories, { type: "income", name: "Tiết kiệm" }] };
+  const app = api([ok(first), ok(updated), ok({ transactions: [] })]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.context.getDashboardData())), first);
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.context.getDashboardData())), updated);
+  assert.equal(app.calls[1].payload.action, "list");
+  assert.equal(app.calls[1].cache, "no-store");
+  await assert.rejects(app.context.getDashboardData(), /Apps Script/);
+});
 test("reload restores metadata with cookies; concurrent restoration is deduplicated", async () => {
   const app = api([ok(metadata())]);
   await Promise.all([app.context.restoreSession(), app.context.restoreSession()]);

@@ -180,6 +180,19 @@ Cấu hình OAuth giữ như trước: thêm origin thật vào Authorized JavaS
 - Giao dịch dạng thẻ trên điện thoại, nút cảm ứng tối thiểu 44 px, ô nhập 16 px tránh Safari tự phóng to; modal cuộn theo chiều cao màn hình và hỗ trợ safe area.
 - Dữ liệu đồng bộ qua Google Sheets.
 
+### Cập nhật danh mục từ sheet Categories
+
+Danh mục trong form thêm/sửa được đọc từ tab `Categories`, gồm cột A `type`
+(`expense` cho chi tiêu, `income` cho thu nhập) và cột B `name` (tên danh mục).
+Thêm dòng mới, sửa hoặc xóa tên trong sheet rồi bấm **Làm mới** trên website hoặc
+tải lại trang để cập nhật danh sách. Ví dụ: `expense | Đổ xăng`, `income | Tiết kiệm`.
+Giao dịch cũ vẫn giữ danh mục đã lưu, kể cả khi danh mục đó bị xóa khỏi sheet.
+
+Để áp dụng bản sửa đồng bộ danh mục: chép `google-apps-script/Code.gs` mới vào
+Apps Script, giữ đúng `SPREADSHEET_ID` và `API_TOKEN`, lưu rồi **Deploy → Manage
+deployments → Edit → New version → Deploy** với URL hiện tại. Sau đó triển khai
+frontend mới lên Vercel. Không cần chạy lại `setupSheets` hoặc nhập lại dữ liệu.
+
 ## 6. Ghi chú quan trọng về bảo mật và CORS
 
 Frontend gọi `/api/expense` cùng origin bằng JSON. Vercel Function gọi Apps Script phía máy chủ và nhận phản hồi hoàn tất trực tiếp; trình duyệt không dùng JSONP hoặc polling receipt. Vite cũng cung cấp endpoint này khi chạy `npm run dev`.

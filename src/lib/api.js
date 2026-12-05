@@ -42,6 +42,11 @@ export async function logout() {
   clearSession();
 }
 export async function getTransactions() { return (await request({ action: "list" })).transactions || []; }
+export async function getDashboardData() {
+  const data = await request({ action: "list" });
+  if (!Array.isArray(data.categories)) throw new Error("API chưa hỗ trợ tải danh mục. Vui lòng cập nhật và triển khai phiên bản Apps Script mới.");
+  return { transactions: data.transactions || [], categories: data.categories };
+}
 export async function addTransaction(transaction) { return request({ action: "create", transaction }); }
 export async function updateTransaction(transaction) { return request({ action: "update", transaction }); }
 export async function deleteTransaction(id) { return request({ action: "delete", id }); }
